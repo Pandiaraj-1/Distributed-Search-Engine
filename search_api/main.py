@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Query, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from elasticsearch import Elasticsearch
+from searchx_security import install
+from pydantic import HttpUrl, ValidationError
+from elasticsearch import Elasticsearch, NotFoundError
 import redis
 import psycopg2
 import json
@@ -24,20 +25,15 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# CORS = Cross Origin Resource Sharing
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],      # allow all origins for dev
-    allow_methods=["*"],      # allow GET, POST, etc
-    allow_headers=["*"],      # allow all headers
-)
+install(app, agent=False)
 
 es = Elasticsearch(
-    os.getenv('ELASTIC_HOST', 'http://localhost:9200')
+    os.getenv('ELASTIC_HOST', 'http://localhost:9200'), request_timeout=5, max_retries=0
 )
 r = redis.Redis(
     host=os.getenv('REDIS_HOST', 'localhost'),
     port=int(os.getenv('REDIS_PORT', 6379)),
+    socket_timeout=3, socket_connect_timeout=3,
     db=1  # db=1 to separate from crawler's db=0
 )
 
@@ -46,7 +42,8 @@ conn = psycopg2.connect(
     host=os.getenv('POSTGRES_HOST', 'localhost'),
     database=os.getenv('POSTGRES_DB', 'searchdb'),
     user=os.getenv('POSTGRES_USER', 'admin'),
-    password=os.getenv('POSTGRES_PASSWORD', 'password')
+    connect_timeout=5, options='-c statement_timeout=5000',
+    password=os.environ['POSTGRES_PASSWORD']
 )
 cursor = conn.cursor()
 
@@ -69,21 +66,62 @@ def root():
 
 @app.get("/search")
 def search(
-    q: str = Query(..., min_length=1, description="Search query"),
-    page: int = Query(1, ge=1, description="Page number"),
+    q: str = Query(..., min_length=1, max_length=512, pattern=r"\S", description="Search query"),
+    page: int = Query(1, ge=1, le=1000, description="Page number"),
     size: int = Query(10, ge=1, le=50, description="Results per page")
 ):
 
+    if (page + 1) * size > 10000:
+        raise HTTPException(422, "Page out of range")
+    return _ranked_search(q, page, size, read_only=False)
+
+
+@app.get("/readonly/search")
+def readonly_search(q: str = Query(min_length=1, max_length=512, pattern=r"\S"),
+                    size: int = Query(5, ge=1, le=10)):
+    """Use the normal ranking without touching Redis or popularity counters."""
+    return _ranked_search(q, 1, size, read_only=True)
+
+
+def safe_link(value: str) -> bool:
+    try:
+        url = HttpUrl(value)
+        return not url.username and not url.password
+    except ValidationError:
+        return False
+
+
+@app.get("/readonly/documents/{page_id}")
+def indexed_document(page_id: int):
+    """Only serve stored public pages matching an indexed ID and source URL."""
+    if not 1 <= page_id <= 2147483647:
+        raise HTTPException(422, "Invalid page ID")
+    try:
+        hit = es.get(index="web-pages", id=page_id, source_includes=["url"])
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT url, title, LEFT(content, 10000) FROM pages WHERE id = %s AND url = %s",
+                (page_id, hit["_source"]["url"]),
+            )
+            row = cur.fetchone()
+    except NotFoundError:
+        row = None
+    except Exception:
+        raise HTTPException(503, "Document service unavailable") from None
+    if not row or not row[2] or not safe_link(row[0]):
+        raise HTTPException(404, "Indexed document not found")
+    return {"page_id": page_id, "url": row[0], "title": row[1] or "Untitled", "content": row[2]}
+
+
+def _ranked_search(q: str, page: int, size: int, *, read_only: bool) -> dict:
     cache_key = f"search:{q.lower()}:{page}:{size}"
-    cached_result = r.get(cache_key)
+    cached_result = None if read_only else r.get(cache_key)
 
     if cached_result:
-        log.info(f"⚡ Cache HIT for: '{q}'")
         result = json.loads(cached_result)
         result["source"] = "cache"
         return result
 
-    log.info(f"🔍 Searching Elasticsearch for: '{q}'")
     try:
         response = es.search(
             index="web-pages",
@@ -101,8 +139,8 @@ def search(
                 "_source": ["url", "title", "page_rank", "crawled_at"]
             }
         )
-    except Exception as e:
-        log.error(f"❌ Elasticsearch error: {e}")
+    except Exception:
+        log.error("Keyword search failed")
         raise HTTPException(status_code=500, detail="Search engine error")
 
     hits = response["hits"]["hits"]
@@ -112,6 +150,8 @@ def search(
 
     for hit in hits:
         url = hit["_source"]["url"]
+        if not safe_link(url):
+            continue
         url = url.split('#')[0]
         if url in seen_urls:
             continue
@@ -122,6 +162,7 @@ def search(
         combined_score = (0.7 * tfidf_score) + (0.3 * page_rank)
 
         results.append({
+            **({"page_id": int(hit["_id"])} if read_only else {}),
             "url": url,
             "title": hit["_source"].get("title", "No Title"),
             "score": round(combined_score, 4),
@@ -140,16 +181,18 @@ def search(
         "results": results
     }
 
+    if read_only:
+        return final_response
+
     r.setex(cache_key, 300, json.dumps(final_response))
 
     r.zincrby("popular_searches", 1, q.lower())
 
-    log.info(f"Found {total} results for '{q}' | Returned {len(results)}")
     return final_response
 
 @app.get("/autocomplete")
 def autocomplete(
-    q: str = Query(..., min_length=1, description="Partial search query")
+    q: str = Query(..., min_length=1, max_length=512, pattern=r"\S", description="Partial search query")
 ):
     """
     Returns up to 8 search suggestions:
@@ -170,9 +213,8 @@ def autocomplete(
             decoded = term.decode('utf-8')
             if decoded.startswith(q.lower()):
                 suggestions.append(decoded)
-    except Exception as e:
-        log.warning(f"Redis autocomplete error: {e}")
-
+    except Exception:
+        log.warning("Autocomplete source unavailable")
     # Source 2: Page titles from Elasticsearch
     try:
         es_response = es.search(
@@ -194,9 +236,8 @@ def autocomplete(
             title = hit["_source"].get("title", "")
             if title and title not in suggestions:
                 suggestions.append(title)
-    except Exception as e:
-        log.warning(f"ES autocomplete error: {e}")
-
+    except Exception:
+        log.warning("Autocomplete source unavailable")
     # Return max 8 unique suggestions
     unique_suggestions = list(dict.fromkeys(suggestions))[:8]
 
@@ -204,6 +245,14 @@ def autocomplete(
         "query": q,
         "suggestions": unique_suggestions
     }
+
+@app.get("/readonly/stats")
+def readonly_stats():
+    """Keep the public stats response compatible while limiting the MCP projection."""
+    result = stats()
+    return {"database": {key: result["database"][key] for key in ("total_pages", "total_links")},
+            "search_engine": result["search_engine"]}
+
 
 @app.get("/stats")
 def stats():
@@ -261,9 +310,9 @@ def stats():
             "popular_searches": top_searches
         }
 
-    except Exception as e:
-        log.error(f"Stats error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.error("Stats unavailable")
+        raise HTTPException(503, "Stats unavailable") from None
 
 if __name__ == "__main__":
     import uvicorn
@@ -271,6 +320,6 @@ if __name__ == "__main__":
         "main:app",
         host="0.0.0.0",
         port=8000,
-        reload=True 
+        access_log=False
     )
 

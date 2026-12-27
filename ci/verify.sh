@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Validate a fresh project only. Do not load .env or attach existing data volumes.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export COMPOSE_DISABLE_ENV_FILE=1
+export COMPOSE_FILE=docker-compose.yml:ci/fixtures.yml
+export COMPOSE_PROFILES=batch,ai
+export COMPOSE_PROJECT_NAME="searchx-check-$(python -c 'import secrets; print(secrets.token_hex(6))')"
+export SEARCHX_PREFIX="$COMPOSE_PROJECT_NAME" AI_PROJECT="$COMPOSE_PROJECT_NAME"
+export SEARCHX_API_PORT=18000 SEARCHX_WEB_PORT=13000 AGENT_PORT=18001
+export SEARCHX_FRONTEND=http://localhost:13000 SEARCHX_LIVE=http://localhost:13000
+export SEARCHX_ORIGINS="$SEARCHX_FRONTEND"
+unset LLM_PROVIDER LLM_BASE_URL LLM_API_KEY LLM_MODEL QDRANT_URL
+for key in POSTGRES_PASSWORD SEARCHX_AI_TOKEN SEARCHX_MCP_TOKEN; do
+  printf -v "$key" '%s' "$(python -c 'import secrets; print(secrets.token_urlsafe(36))')"
+  export "$key"
+done
+echo "Isolated verification project $COMPOSE_PROJECT_NAME"
+docker compose config -q
+docker compose build
+cleanup() {
+  if [[ $? != 0 ]]; then docker compose logs --tail 8 crawler indexer kafka zookeeper; fi
+  docker compose ps -a
+  docker compose stop --timeout 15
+}
+trap cleanup EXIT
+docker compose up -d --wait --wait-timeout 180 frontend kafka
+timeout 180 docker compose up -d indexer
+timeout 120 docker wait "$SEARCHX_PREFIX-indexer" | grep -x 0
+docker compose logs --tail 3 crawler indexer
+for service in crawler indexer search_api agent_service; do
+  docker compose run --rm --no-deps -T "$service" python -m pip check
+done
+probe() {
+  python - <<'PY'
+import os, httpx
+s = httpx.get(os.environ["SEARCHX_LIVE"]+"/api/search", params={"q":"python"},trust_env=False)
+assert s.raise_for_status().json()["results"][0]["title"] == "Python programming"
+print("Keyword search passed")
+PY
+}
+probe
+docker compose up -d --wait --wait-timeout 120 agent_service
+bash agent_service/ingest.sh
+bash agent_service/ingest.sh | grep '"unchanged": 1'
+python - <<'PY'
+import os, httpx
+url = "http://127.0.0.1:18001/ai/semantic-search"
+with httpx.Client(timeout=20,trust_env=False) as client:
+    assert client.post(url, json={"query":"python"}).status_code == 401
+    client.headers["Authorization"] = "Bearer " + os.environ["SEARCHX_AI_TOKEN"]
+    result = client.post(url, json={"query":"python"}).raise_for_status().json()
+    assert result["results"][0]["title"] == "Python programming"
+    print("Authenticated vector retrieval passed")
+PY
+if [[ "${RUN_BROWSER:-1}" == 1 ]]; then
+  python -m pytest -q tests/test_day1.py tests/test_day6.py tests/test_live.py
+fi
+docker compose stop qdrant
+python - <<'PY'
+import httpx,os
+r=httpx.get("http://127.0.0.1:18001/ai/health", headers={"Authorization":"Bearer "+os.environ["SEARCHX_AI_TOKEN"]},timeout=6,trust_env=False)
+assert r.status_code == 503
+print("Qdrant outage detected")
+PY
+docker compose stop agent_service
+probe
+if [[ "${RUN_BROWSER:-1}" == 1 ]]; then
+  python -m pytest -q tests/test_live.py
+fi
+docker compose up -d --wait --wait-timeout 120 agent_service
+bash agent_service/ingest.sh --dry-run | grep '"unchanged": 1'
+echo "Rollback and restoration passed"

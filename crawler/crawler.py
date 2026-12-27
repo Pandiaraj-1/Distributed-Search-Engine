@@ -5,7 +5,8 @@ import time
 import logging          
 import re               
 from bs4 import BeautifulSoup        
-from urllib.parse import urljoin, urlparse  
+from urllib.parse import urljoin
+from fetch import fetch_html, is_valid_url
 from dotenv import load_dotenv       
 import os                            
 
@@ -32,7 +33,7 @@ conn = psycopg2.connect(
     host=os.getenv('POSTGRES_HOST', 'localhost'),
     database=os.getenv('POSTGRES_DB', 'searchdb'),
     user=os.getenv('POSTGRES_USER', 'admin'),
-    password=os.getenv('POSTGRES_PASSWORD', 'password')
+    password=os.environ['POSTGRES_PASSWORD']
 )
 cursor = conn.cursor()
 
@@ -51,7 +52,7 @@ try:
     )
     log.info("Connected to Kafka!")
 except Exception as e:
-    log.error(f"Kafka connection failed: {e}")
+    log.error("Kafka initialization failed")
     producer = None
 
 def create_tables():
@@ -79,19 +80,6 @@ def create_tables():
 
 create_tables()
 
-def is_valid_url(url):
-
-    try:
-        parsed = urlparse(url)
-        # Must have both a domain and http/https scheme
-        return (
-            bool(parsed.netloc) and
-            bool(parsed.scheme) and
-            parsed.scheme in ['http', 'https']
-        )
-    except:
-        return False
-
 def save_page(url, title, content):
 
     try:
@@ -104,9 +92,9 @@ def save_page(url, title, content):
             (url, title, content[:10000])  # limit to 10000 chars
         )
         conn.commit()
-        log.info(f"Saved: {title[:50]}")
+        log.info("Page saved")
     except Exception as e:
-        log.error(f"DB Save Error: {e}")
+        log.error("Page insert failed")
         conn.rollback()  # undo failed transaction
 
 
@@ -120,34 +108,27 @@ def save_links(source_url, target_urls):
             )
         conn.commit()
     except Exception as e:
-        log.error(f"Links Save Error: {e}")
+        log.error("Link insert failed")
         conn.rollback()
 
 
 
 def crawl_page(url):
+    if not is_valid_url(url):
+        return []
 
     if r.sismember("visited_urls", url):
-        log.info(f"Already visited: {url[:50]}")
+        log.info("Already visited")
         return []
 
     try:
-        headers = {
-            'User-Agent': 'SearchEngineBot/1.0 (Educational Project)'
-        }
-        response = requests.get(url, timeout=5, headers=headers)
-
-        if response.status_code != 200:
-            log.warning(f"Status {response.status_code}: {url[:50]}")
-            return []
-
-        content_type = response.headers.get('content-type', '')
-        if 'text/html' not in content_type:
+        html = fetch_html(url)
+        if not html:
             return []
 
         r.sadd("visited_urls", url)
 
-        soup = BeautifulSoup(response.text, 'html.parser')
+        soup = BeautifulSoup(html, 'html.parser')
 
         title_tag = soup.find('title')
         title = title_tag.text.strip() if title_tag else "No Title"
@@ -166,21 +147,19 @@ def crawl_page(url):
         save_page(url, title, content)
         save_links(url, links[:20])  # save max 20 links per page
 
-        log.info(f"Crawled: {title[:50]} | Found {len(links)} links")
-
-
+        log.info("Crawl completed")
         time.sleep(1)
 
         return links
 
     except requests.exceptions.Timeout:
-        log.error(f"Timeout: {url[:50]}")
+        log.error("Crawl timeout")
         return []
     except requests.exceptions.ConnectionError:
-        log.error(f"Connection Error: {url[:50]}")
+        log.error("Crawl connection failed")
         return []
     except Exception as e:
-        log.error(f"Unknown Error crawling {url[:50]}: {e}")
+        log.error("Page processing failed")
         return []
 
 # KAFKA PRODUCER FUNCTION
@@ -227,10 +206,12 @@ def kafka_worker(worker_id):
             break
 
         data = message.value
+        if not isinstance(data, dict):
+            continue
         url = data.get('url')
         depth = data.get('depth', 0)
 
-        if depth > 3:
+        if type(depth) is not int or not 0 <= depth <= 3:
             continue
 
         new_links = crawl_page(url)

@@ -1,295 +1,100 @@
-# 🔍 SearchX — Distributed Search Engine
+# SearchX
 
-<div align="center">
+SearchX combines keyword search with optional semantic retrieval and cited answers. Web Search works with the AI services stopped.
 
-![SearchX Logo](https://img.shields.io/badge/SearchX-Distributed%20Search%20Engine-4285F4?style=for-the-badge&logo=google&logoColor=white)
+[Release report](docs/IMPLEMENTATION_REPORT.md) · [Interview notes](docs/INTERVIEW_NOTES.md) · [Progress](PROGRESS.md) · [Security](SECURITY.md)
 
-[![Python](https://img.shields.io/badge/Python-3.11-blue?style=flat-square&logo=python)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.135-green?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react)](https://reactjs.org)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker)](https://docker.com)
-[![Elasticsearch](https://img.shields.io/badge/Elasticsearch-8.7-005571?style=flat-square&logo=elasticsearch)](https://elastic.co)
-[![Kafka](https://img.shields.io/badge/Apache%20Kafka-7.3-231F20?style=flat-square&logo=apache-kafka)](https://kafka.apache.org)
+## Architecture
 
-**A production-grade distributed search engine built from scratch.**
-Crawls websites in parallel, indexes content with TF-IDF + PageRank, and serves results through a Google-like UI.
+- **Default** — React and TypeScript served by Nginx on localhost port 3000. Nginx proxies keyword requests under /api to FastAPI on port 8000. The API uses PostgreSQL 14, Elasticsearch 8.7.0 and Redis.
+- **batch** — ZooKeeper and Kafka carry crawl jobs. The crawler saves pages and links to PostgreSQL. After a successful crawl the indexer computes PageRank and upserts web-pages in Elasticsearch using pages.id as the document ID. Redis caches keyword results for five minutes.
+- **ai** — A read-only PostgreSQL export feeds FastEmbed and Qdrant 1.13.6. The browser calls the agent on localhost port 8001. LangChain asks the configured provider for an answer using retrieved passages. The service validates citations and can abstain.
+- **Local tooling** — A LangGraph client calls an MCP subprocess over stdio. It uses existing HTTP APIs and runs separately from the browser answer path.
 
-• [📖 API Docs](http://localhost:8000/docs) •
+## Install on a fresh machine
 
-</div>
+Use Linux or WSL, Bash, Python 3.11 and recent Docker Compose with BuildKit, additional build contexts and wait support. Run from the repository root. Allow network access for first builds and model downloads. For an existing installation retain its project names, database credentials and volumes. Read [migration risks](SECURITY.md) before recreating containers.
 
----
-
-## 📸 Screenshots
-
-| Home Page | Search Results |
-|-----------|---------------|
-| ![Home](images/home.png) | ![Results](images/results.png) |
----
-
-## ✨ Features
-
-- **⚡ Distributed Crawling** — 3 parallel Kafka workers crawl websites simultaneously
-- **🔍 Full-Text Search** — Elasticsearch with TF-IDF relevance scoring
-- **📊 PageRank Algorithm** — Custom implementation scoring pages by authority
-- **🧠 Hybrid Ranking** — Combines TF-IDF (70%) + PageRank (30%) for best results
-- **💾 Redis Caching** — Sub-150ms response time for cached queries
-- **🎯 Autocomplete** — Real-time search suggestions as you type
-- **📄 Pagination** — Browse through all search results
-- **🐳 Fully Dockerized** — One command to run the entire system
-- **📡 REST API** — Clean FastAPI backend with auto-generated docs
-
----
-
-## 🏗️ Architecture
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        USER BROWSER                         │
-│                    http://localhost:3000                     │
-└────────────────────────┬────────────────────────────────────┘
-                         │  HTTP Request
-                         ▼
-┌─────────────────────────────────────────────────────────────┐
-│                   REACT FRONTEND (Nginx)                     │
-│              Google-style UI • Port 3000                     │
-└────────────────────────┬────────────────────────────────────┘
-                         │  REST API Call
-                         ▼
-┌─────────────────────────────────────────────────────────────┐
-│                  FASTAPI SEARCH API                          │
-│         Search • Autocomplete • Stats • Port 8000            │
-└──────┬──────────────┬──────────────────┬────────────────────┘
-       │              │                  │
-       ▼              ▼                  ▼
-┌──────────┐  ┌──────────────┐  ┌──────────────┐
-│  REDIS   │  │ELASTICSEARCH │  │  POSTGRESQL  │
-│  Cache   │  │ Search Index │  │   Database   │
-│ Port 6379│  │  Port 9200   │  │  Port 5432   │
-└──────────┘  └──────────────┘  └──────────────┘
-                                        ▲
-                                        │ Save Pages
-┌─────────────────────────────────────────────────────────────┐
-│                    KAFKA MESSAGE QUEUE                       │
-│              urls-to-crawl topic • Port 9092                 │
-└──────┬──────────────┬──────────────────┬────────────────────┘
-       │              │                  │
-       ▼              ▼                  ▼
-┌──────────┐  ┌──────────┐  ┌──────────────────┐
-│ CRAWLER  │  │ CRAWLER  │  │    CRAWLER       │
-│ Worker 0 │  │ Worker 1 │  │    Worker 2      │
-└──────────┘  └──────────┘  └──────────────────┘
-       │              │                  │
-       └──────────────┴──────────────────┘
-                       │ Crawled Pages
-                       ▼
-              ┌─────────────────┐
-              │    INDEXER      │
-              │  TF-IDF Calc    │
-              │  PageRank Algo  │
-              └─────────────────┘
-```
-
----
-
-## 🛠️ Tech Stack
-
-| Layer | Technology | Purpose |
-|-------|-----------|---------|
-| **Frontend** | React 18 + TypeScript | Google-style search UI |
-| **Web Server** | Nginx | Serve React in production |
-| **API** | FastAPI + Uvicorn | Search endpoints |
-| **Search Engine** | Elasticsearch 8.7 | Full-text indexing + TF-IDF |
-| **Crawler** | Python + BeautifulSoup | Web page extraction |
-| **Message Queue** | Apache Kafka | Distribute crawl jobs |
-| **Cache** | Redis | Query result caching |
-| **Database** | PostgreSQL 14 | Store crawled pages + links |
-| **Containers** | Docker + Docker Compose | One-command deployment |
-| **NLP** | NLTK | Text processing + stemming |
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-- [Docker Desktop](https://docker.com/products/docker-desktop) installed
-- [Git](https://git-scm.com) installed
-
-### Run in 3 Commands
+Generate a private configuration once for **empty storage**. Exclusive creation protects an existing file.
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/YOUR_USERNAME/distributed-search-engine.git
-cd distributed-search-engine
-
-# 2. Start everything
-docker-compose up --build -d
-
-# 3. Open browser
-# Frontend: http://localhost:3000
-# API Docs: http://localhost:8000/docs
+umask 077
+python3 - <<'PY'
+from pathlib import Path
+from secrets import token_urlsafe
+with Path(".env").open("x") as out:
+    for name in ("POSTGRES_PASSWORD", "SEARCHX_AI_TOKEN", "SEARCHX_MCP_TOKEN"):
+        print(name, "=", token_urlsafe(36), sep="", file=out)
+    print("SEARCHX_MCP_TOOLS=keyword_search,semantic_search,get_document,get_index_stats", file=out)
+PY
+docker compose --profile batch --profile ai config -q
+docker compose up -d --build --wait frontend
+docker compose ps
 ```
 
-That's it! 🎉
-
----
-
-## 📂 Project Structure
-
-```
-distributed-search-engine/
-│
-├── 🕷️  crawler/
-│   ├── crawler.py          # Web crawler with Kafka distribution
-│   ├── Dockerfile
-│   └── requirements.txt
-│
-├── 📊 indexer/
-│   ├── indexer.py          # Elasticsearch indexer + PageRank
-│   ├── Dockerfile
-│   └── requirements.txt
-│
-├── ⚡ search_api/
-│   ├── main.py             # FastAPI search endpoints
-│   ├── Dockerfile
-│   └── requirements.txt
-│
-├── 🎨 frontend/
-│   ├── src/
-│   │   └── App.tsx         # Google-style React UI
-│   ├── nginx.conf          # Nginx production config
-│   └── Dockerfile
-│
-├── docker-compose.yml      # Full system orchestration
-├── .env                    # Environment variables
-└── README.md
-```
-
----
-
-## 🔌 API Reference
-
-### Search
-```http
-GET /search?q={query}&page={page}&size={size}
-```
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `q` | string | **Required.** Search query |
-| `page` | integer | Page number (default: 1) |
-| `size` | integer | Results per page (default: 10) |
-
-**Response:**
-```json
-{
-  "query": "python",
-  "total": 8,
-  "page": 1,
-  "results": [
-    {
-      "url": "https://en.wikipedia.org/wiki/Python",
-      "title": "Python (programming language) - Wikipedia",
-      "score": 18.36,
-      "tfidf_score": 26.16,
-      "page_rank": 0.163
-    }
-  ]
-}
-```
-
-### Autocomplete
-```http
-GET /autocomplete?q={partial_query}
-```
-
-### Stats
-```http
-GET /stats
-```
-
----
-
-## ⚙️ How It Works
-
-### 1. 🕷️ Distributed Crawling
-```
-Seed URLs → Kafka Topic → 3 Workers pick up URLs in parallel
-         → BeautifulSoup extracts title + content + links
-         → Redis deduplication (no duplicate crawls)
-         → Save to PostgreSQL
-         → Push new links back to Kafka
-```
-
-### 2. 📊 Indexing + Ranking
-```
-PostgreSQL pages → NLTK text cleaning (stopwords, stemming)
-               → Elasticsearch indexing (TF-IDF automatic)
-               → PageRank algorithm (30 iterations)
-               → Update scores in Elasticsearch
-```
-
-### 3. 🔍 Search + Ranking
-```
-User query → Check Redis cache (instant if cached)
-          → Elasticsearch multi-match query
-          → Combine TF-IDF (70%) + PageRank (30%)
-          → Remove duplicate URLs
-          → Cache result for 5 minutes
-          → Return ranked results
-```
-
----
-
-## 📈 Performance
-
-| Metric | Value |
-|--------|-------|
-| Pages Indexed | 172+ Wikipedia pages |
-| Links Mapped | 5,900+ |
-| Avg Search Latency | < 150ms |
-| Cached Query Speed | < 20ms |
-| Crawler Speed | ~1 page/sec (polite crawling) |
-| Parallel Workers | 3 Kafka consumers |
-
----
-
-## 🧪 Testing
+Open http://localhost:3000. Readiness verifies dependencies. A fresh installation still needs data. Review seeds and crawl permissions before running the networked batch below. Skip it for populated indexes. For a synthetic local test use the CI script instead.
 
 ```bash
-# Run load test with Locust
-pip install locust
-locust --host=http://localhost:8000
-
-# Open http://localhost:8089
-# Simulate 100 concurrent users
+docker compose --profile batch up -d --build indexer
+docker compose --profile batch wait indexer
+docker compose --profile batch ps -a
+curl -fsS 'http://localhost:8000/search?q=python&page=1&size=5'
+curl -fsS 'http://localhost:8000/autocomplete?q=py'
+curl -fsS http://localhost:8000/stats
 ```
 
----
+Check that crawler and indexer both exited successfully. Upserts retain stale IDs after source deletions. No automated schema migration runs.
 
-## 🗺️ Roadmap
+## Enable AI
 
-- [ ] Crawl more domains beyond Wikipedia
-- [ ] Add search filters (by date, domain)
-- [ ] Implement BERT-based semantic search
-- [ ] Add user authentication
-- [ ] Deploy to AWS/GCP with Kubernetes
-- [ ] Add search analytics dashboard
+See [.env.example](.env.example) and the [agent guide](agent_service/README.md). Retrieval needs no generation provider. For local answers set LLM_PROVIDER=ollama, LLM_MODEL to an installed model and LLM_BASE_URL to a container-reachable endpoint such as http://host.docker.internal:11434 in .env. Keep provider credentials server-side. Adjust RAG_TIMEOUT_SECONDS and RAG_MIN_SCORE for your model and corpus. Recreate only the agent after configuration changes.
 
----
+```bash
+docker compose -p searchx-day1 --profile ai up -d --build --wait agent_service
+bash agent_service/ingest.sh --dry-run
+bash agent_service/ingest.sh
+bash agent_service/ingest.sh --dry-run
+```
 
-## 📄 License
+Keep the same AI project for subsequent runs. Set AI_PROJECT for another project. The exporter reads pages.content, splits text into overlapping chunks and stores embeddings with URL, title and page/chunk identifiers. The second preview should show no changes for an unchanged corpus.
 
-This project is open source and available under the [MIT License](LICENSE).
+Select AI Search and enter SEARCHX_AI_TOKEN from your private environment. For CLI use with the generated unquoted tokens, pass the header through stdin.
 
----
+```bash
+ai_header() { sed -n 's/^SEARCHX_AI_TOKEN=/Authorization: Bearer /p' .env; }
+ai_header | curl -fsS -H @- http://localhost:8001/ai/health
+ai_header | curl -fsS -H @- -H 'Content-Type: application/json' \
+  -d '{"query":"machine learning","top_k":5}' http://localhost:8001/ai/semantic-search
+ai_header | curl -fsS -H @- -H 'Content-Type: application/json' \
+  -d '{"question":"How do machine learning algorithms learn?","top_k":2}' http://localhost:8001/api/ai/ask
+```
 
-<div align="center">
+## MCP and security
 
-**Star this repo if you found it useful!**
+[Client commands and tool schemas](mcp_server/README.md) cover keyword_search and semantic_search (query and limit), get_document (positive page_id) and get_index_stats (empty object). The server enforces grants and strict inputs. The MCP credential permits scoped access to /readonly/search, /readonly/documents/{page_id}, /readonly/stats and semantic retrieval. Keep it separate from the UI token.
 
+Use loopback bindings and explicit SEARCHX_ORIGINS. Request limits, timeouts, request IDs and structured logs help control and diagnose failures. Treat retrieved text as untrusted. Verify citations before relying on answers. Shared tokens, local rate limits and private-network databases require further hardening for public deployments. Review [security limitations](SECURITY.md) before exposing any service or sharing passages with an external provider.
 
-</div>
+## Tests and evaluation
 
+```bash
+python3.11 -m venv /tmp/searchx-tests
+source /tmp/searchx-tests/bin/activate
+python -m pip install -r tests/requirements.txt
+python -m pip check
+python -m pytest -q tests
+python -m playwright install --with-deps chromium --only-shell
+bash ci/verify.sh
+# With an existing populated local installation and configured provider
+python -m evaluation.release
+```
 
+Browser tests skip without their target URLs. The [CI workflow](.github/workflows/ci.yml) runs the isolated Compose check with Chromium. Reserve ports 13000, 18000 and 18001. Use RUN_BROWSER=0 for the shell check on hosts without Chromium support. It stops its own project and retains volumes. Live [evaluation](evaluation/README.md) sends sample questions and passages to the configured model and records measurements separately from deterministic CI.
 
+## Troubleshooting
 
+- For startup failures inspect `docker compose ps -a` and service logs. Use the same project and profile flags as startup. Check port conflicts, Docker memory and the first unhealthy dependency.
+- For empty results verify batch exit codes and /stats. Check database credentials against the existing volume. Changing .env does not change a stored PostgreSQL password.
+- For 401 or 403 check token type, tool grants and allowed browser origin. For a 503 check Qdrant readiness, provider settings and model availability from the container. “Answer generation is not configured” requires provider configuration.
+- For insufficient evidence inspect semantic hits and the source text. A matching URL alone cannot establish an answer.
+- To disable AI while keeping Web Search available run `docker compose -p searchx-day1 --profile ai stop agent_service qdrant`. Restart with the AI startup command above.

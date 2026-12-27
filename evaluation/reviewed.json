@@ -1,0 +1,4 @@
+[
+  {"id":"learn","question":"How do machine learning algorithms learn?","hits":[1,3],"claim":1,"expected_source":1,"status":"answered","review":"user-approved","origin":"gemma3:4b"},
+  {"id":"index","question":"What does an inverted index do?","hits":[3,2],"claim":2,"expected_source":2,"status":"answered","review":"user-approved","origin":"gemma3:4b"}
+]

@@ -1,0 +1,143 @@
+# SearchX AI progress
+
+**Current stage:** Day 7 local checks passed. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
+
+Branch at inspection was `feature/searchx-ai`. See [PLAN.md](PLAN.md) for scope and acceptance checks and [AGENTS.md](AGENTS.md) for repository rules.
+
+## Completed work
+
+- [x] Inspect service code, manifests, Docker configuration, API routes, storage schemas and test inventory.
+- [x] Trace Kafka crawl jobs through PostgreSQL persistence, PageRank, Elasticsearch and Redis caching.
+- [x] Identify the source join for RAG. Elasticsearch `_id` maps to PostgreSQL `pages.id` in the indexer. Use readable `pages.content` for passages.
+- [x] Document the seven-day delivery sequence, compatibility requirements and rollback approach.
+
+## Milestone tracker
+
+| Day | Deliverable | Status | Evidence required |
+| --- | --- | --- | --- |
+| 1 | Baseline and optional infrastructure | Complete | 12 passing tests and live agent readiness. Broker failure documented below |
+| 2 | PostgreSQL to Qdrant ingestion and semantic API | Complete | 589 passages, zero repeat writes, 24 passing tests |
+| 3 | LangChain cited answers | Complete | 46 tests passed and a real Qdrant citation verified with mocked generation |
+| 4 | Read-only MCP and LangGraph routing | Complete | Four live stdio calls, 54 passing tests |
+| 5 | Authentication, authorization and security review | Complete | 73 tests passed, authenticated live RAG and MCP checks |
+| 6 | React search modes and evaluation | Complete | 88 tests passed, including 15 Day 6 cases. Live cited answer and five retrieval probes verified. |
+| 7 | Release validation | Complete locally | [Report and rollback evidence](docs/IMPLEMENTATION_REPORT.md) |
+
+## Next action
+
+Prioritize database credential rotation and safe recreation of old infrastructure port bindings after verifying persistence and backups. Hybrid ranking from the original plan remains unimplemented. Review the JVM workaround separately before restarting messaging services. Avoid launching the batch indexer against populated volumes because `create_search_index()` deletes `web-pages`.
+
+## Open checks
+
+- [x] Verify counts and URL alignment for every ID. Inspect stored length and duplicate content statistics.
+- [ ] Confirm Kafka partition count and worker assignments. Three threads alone do not establish parallel consumption.
+- [x] Verify local FastEmbed model and pinned dependencies.
+- [ ] Select an approved generation provider before Day 4.
+- [x] Review credentials, exposed ports, crawler destination controls and query privacy.
+- [ ] Rotate the previous database credential and migrate legacy published ports during maintenance.
+
+## Activity and evidence
+
+### 2026-12-26 — Day 6 React search modes and evaluation
+
+- Extended frontend/src/App.tsx and added AiSearch.tsx and searchModes.css. Kept Web Search as the default with existing cards, autocomplete and pagination. AI Search uses a masked, memory-only token and the authenticated agent directly. No server credentials were embedded. Switching back preserves web results. Status, semantic retrieval and elapsed time are public execution metadata.
+- Extracted the existing API test fixture into tests/conftest.py. Added tests/test_day6.py and the evaluation directory. Local gemma3:4b drafted two questions using evaluation/generate.py. The user approved both questions with their exact excerpt and source expectations before inclusion. Six fixed cases and a separate five-query live probe are documented in evaluation/README.md.
+- Ran docker compose build frontend and docker compose up -d --no-deps --wait frontend. The final production build compiled successfully. Initial Chromium checks caught a Cancel button resubmission and narrow-screen logo overflow. Both were fixed and retested at 390px width.
+- Ran python -m pytest -q tests --tb=short with SEARCHX_FRONTEND and SEARCHX_LIVE set to http://localhost:3000, using the Day 1 WSL browser settings. **88 passed in 12.49 seconds** including six fixed evaluation cases, one cross-mode API check and eight new Chromium cases. API fixtures mock model and storage responses. Browser tests cover clickable source popups, unsupported evidence, cancellation, retry, denied access, limits, timeouts, unsafe URLs and keyword recovery.
+- A separate live Chromium request using local Ollama and real Qdrant answered “How do computers learn from examples?” with HTTP 200 and one clickable Machine learning citation in 7.9 seconds. This was one observation. python evaluation/retrieve.py returned Hit@5 5/5 and MRR@5 1.000 on five labeled seed topics. These results do not measure general answer accuracy. pip check and git diff --check passed.
+- Only the frontend was redeployed. Database credentials and live infrastructure port migration remain pending from Day 5.
+
+
+### 2026-12-26 — Day 5 security review
+
+- Added searchx_security, crawler/fetch.py, SECURITY.md, tests/conftest.py and tests/test_day5.py. Updated both FastAPI services and Docker builds, Compose, Nginx, crawler and indexer configuration and logging, MCP policy, typed validation, regression tests, example environment and guides.
+- Generated independent AI and MCP credentials in the ignored mode-600 .env and moved the existing database credential there without changing the live role. No credentials are recorded here. The original database password still requires rotation.
+- Ran docker compose --profile ai config -q, built search_api, frontend, crawler and the isolated agent, then used up --no-deps only for the APIs and frontend. API and frontend bindings are loopback. Live PostgreSQL, Elasticsearch and Redis retain old public bindings until maintenance. No volume changes, database resets or batch jobs.
+- With the Day 1 browser environment and SEARCHX_LIVE enabled, python -m pytest -q tests --tb=short reported **73 passed in 5.98 seconds**. The initial middleware assumption about optional ASGI more_body was corrected before the successful rerun. pip check, git diff --check and Python compilation of crawler and indexer passed.
+- Live checks verified 401 for anonymous protected requests, 403 for the MCP token on ask, 200 for authenticated semantic search and HTTP 200 answered with one citation from local Ollama. All four permitted tools worked over SDK stdio. Both services logged matching request IDs without the submitted test marker or configured bearer keys in sampled recent logs.
+- Tested crawler redirects and size limits with mocks. Previously exposed infrastructure, process-local quotas, prompt injection residuals and trusted launcher assumptions are documented in SECURITY.md.
+
+
+### 2026-12-26 — Day 4 official MCP and LangGraph
+
+- Added mcp_server contracts, server, client, workflow, demo, pinned requirements and [run instructions](mcp_server/README.md). Updated search_api/main.py, tests/requirements.txt and tests/test_day1.py. Added tests/test_day4.py. No RAG or UI changes.
+- Ran docker compose up -d --build --no-deps search_api. The first curl during startup reset. Subsequent read-only search, document and Nginx checks succeeded. No crawler or indexer restart. The two new HTTP routes share the legacy unauthenticated API. Use only with the public corpus.
+- Ran python -m mcp_server.client and python -m mcp_server.demo. The SDK initialized a child process over stdio and discovered exactly four tools. Keyword search returned Python page 1. Semantic search returned Machine learning page 13. Document 13 matched its source URL and returned 10,000 characters. Aggregate stats reported 172 pages, 8,140 links and 172 indexed documents. No fallback was needed.
+- Ran python -m pytest -q tests --tb=short with the Day 1 browser environment and SEARCHX_LIVE enabled. **54 passed in 5.09 seconds**. Tests include real MCP subprocesses with fixture HTTP services, strict inputs, unknown tools, refusal, fallback bounds, timeout, transport closure, document matching and Redis write isolation. pip check and git diff --check passed.
+- The workflow is an explicit tool router with one optional keyword fallback. It does not autonomously select actions from document text or change answer generation.
+
+
+### 2026-12-26 — Day 3 LangChain cited answers
+
+The requested Day 3 scope supersedes the original hybrid milestone in PLAN.md. Only the isolated agent exposes POST /api/ai/ask on port 8001. See [setup, pipeline and API behavior](agent_service/RAG.md).
+
+- Added app/rag/pipeline.py and providers.py under agent_service, registered the router in main.py and extracted shared retrieval in semantic.py. Pinned langchain-core, configured agent-only environment variables in Compose and .env.example, linked the guide from the agent README and added tests/test_day3.py.
+- Ran docker compose --profile ai config -q and docker compose -p searchx-day1 --profile ai up --no-deps --build --wait -d agent_service. Agent health reported Qdrant ready and an empty question returned HTTP 422. No legacy containers were restarted.
+- Ran python -m pytest -q tests --tb=short with the Day 1 browser environment and SEARCHX_LIVE enabled. **46 passed in 3.46 seconds** including 22 Day 3 cases. Both provider protocols used mocks. Verified deadlines, abstention, input bounds, errors and rejection of invented or out-of-context citations.
+- Ran a separate HTTPX ASGI check inside the rebuilt agent with live FastEmbed and Qdrant and an in-process generator stub. HTTP 200 answered. The returned Machine learning citation matched the semantic search chunk ID, URL and exact quote. No live model was called or API key required. Provider compatibility and factual entailment still require separate evaluation.
+
+
+### 2026-12-26 — Day 1 baseline and isolated health service
+
+**Implemented** in `agent_service/{Dockerfile,.dockerignore,requirements.txt,app/main.py}`, `.env.example`, `docker-compose.yml` and `tests/{requirements.txt,test_day1.py,test_live.py}`. AI is opt-in. No legacy service definition changed. No ingestion, model calls or RAG routes were added.
+
+**Live evidence** from `docker compose config --services`, `docker compose --profile ai config --services`, `docker compose ps -a`, `docker compose logs` and local HTTP probes.
+
+| Component | Observed result |
+| --- | --- |
+| Compose | Nine default services, eleven with the ai profile. Compose v5.0.2 validated the configuration. |
+| PostgreSQL, Redis, Elasticsearch | All reported healthy. Stats returned 172 pages, 8,140 links and 172 indexed documents. Equal counts do not prove ID alignment. |
+| Search API | Root, stats, autocomplete for py and search for python responded. The initial cached Python query reported eight hits. |
+| Frontend | Port 3000 served React. Nginx /api/ and Chromium search against the live backend passed. |
+| Indexer | Existing batch exited 0. Its logs reported 172 successes and zero errors. It was not rerun. |
+| ZooKeeper, Kafka, crawler | ZooKeeper exited 1 with a JVM cgroup v2 NullPointerException. Kafka exited 1 after failing to resolve ZooKeeper. The crawler remained Created. |
+| Isolated agent and Qdrant | Project searchx-day1 started only these two services. GET /ai/health returned HTTP 200 with qdrant_ready true. The agent checks Qdrant /readyz. Timeout to HTTP 503 was tested with a mock. |
+
+**Startup proposal, not applied.** Both Confluent 7.3.0 images reproduced the cgroup crash with `java -Xmx128m -Dcom.sun.management.jmxremote -version` in disposable network-free probes with tmpfs mounts. Both probes passed with `-XX:-UseContainerSupport`. For a local workaround, test that option through JAVA_TOOL_OPTIONS for both JVMs with explicit service-appropriate heap limits because automatic container sizing is disabled. The probe heap is not a broker sizing recommendation. Gate Kafka on ZooKeeper readiness. Prefer a tested image with a corrected JVM long term. Full broker recovery and partition counts remain unverified. Never use a full-stack restart as a diagnostic because the indexer deletes web-pages.
+
+**Test results.** 12 passed in 2.30 seconds with one Starlette TestClient deprecation warning about httpx. The first 11 cover fixture-backed API contracts, mocked agent readiness and the real React build with intercepted API requests. The final opt-in test exercises live Nginx, API and Chromium. Live searches may update normal Redis cache and popularity records. No volumes were deleted or databases reset. `pip check` and `git diff --check` passed.
+
+**Reproduce from the repository root** with the legacy frontend and API already running. The dedicated Compose project keeps the agent separate from legacy networks and volumes.
+
+```bash
+docker compose -p searchx-day1 --profile ai up -d --build --wait --wait-timeout 75 agent_service
+curl -fsS http://127.0.0.1:8001/ai/health
+python3 -m venv /tmp/searchx-day1-venv
+source /tmp/searchx-day1-venv/bin/activate
+pip install -r tests/requirements.txt
+playwright install chromium --only-shell
+export SEARCHX_FRONTEND=http://localhost:3000
+export SEARCHX_LIVE=http://localhost:3000
+python -m pytest -q tests --tb=short
+```
+
+On the inspected Ubuntu 26.04 WSL host, Playwright 1.58.0 required `export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64` before installation and testing. Missing libnspr4, libnss3 and libasound2t64 packages were downloaded with apt and extracted using dpkg-deb into the temporary environment. Tests used `export LD_LIBRARY_PATH=$VIRTUAL_ENV/libs/usr/lib/x86_64-linux-gnu`. Omit SEARCHX_LIVE to skip real searches and SEARCHX_FRONTEND to skip the fixture browser test. To stop only the optional services, use `docker compose -p searchx-day1 --profile ai stop agent_service qdrant`.
+
+
+
+### 2026-12-26 — Day 2 local ingestion and semantic search
+
+- Inspected PostgreSQL with psql schema and aggregate queries and Elasticsearch with GET /web-pages/_mapping, _count and _search. All 172 IDs matched the same URL in both systems. The pages table held 814,696 characters, 824 to 10,000 per row, 100 distinct bodies and 125 fragment-free URLs. The links table retained 8,140 rows.
+- Reused the existing private Compose Qdrant service in searchx-day1. Added agent_service/ingest.sh, app/ingestion modules, app/semantic.py, model download script, Docker build and dependency changes, tests/test_day2.py and [setup instructions](agent_service/README.md). Registered POST /ai/semantic-search on the agent only. No changes to legacy search routes.
+- Built the isolated agent with the pinned BGE small English model. Ran bash agent_service/ingest.sh --dry-run, then two full runs. First run indexed 589 passages from 172 pages with zero skipped. Second run found 589 unchanged, zero changed and zero stale. Qdrant exact count was 589 after rebuilding the agent. Source counts remained 172 each. No legacy indexing or crawl job ran.
+- A live semantic query about learning from examples returned Machine learning and Computer science passages. Fragment URLs initially yielded duplicate hits. Filtering by content hash preserved distinct passages and source metadata. This smoke check does not measure overall relevance.
+- Ran python -m pytest -q tests --tb=short with both browser environment variables below enabled. **24 passed in 2.08 seconds** including 12 Day 2 cases covering overlap, changes, missing sources, interrupted batches, retries, dimension checks, invalid requests, outages and duplicate results. Compose config validation, bash -n agent_service/ingest.sh, git diff --check and pip check in both environments passed.
+- Limitations include non-atomic batch visibility during sync and a single-container writer lock. The non-root image emitted benign ONNX device ID persistence and pip cache warnings. See the setup guide for rerun behavior and the local-only API boundary.
+
+### 2026-12-26 — Static audit and planning
+
+- Reviewed repository files with `Get-Content`, `Get-ChildItem`, `rg` and in-memory design document extraction via `tar.exe -xOf`.
+- Added `PLAN.md` and `PROGRESS.md`. No application, infrastructure or data changes.
+- No application tests executed. The repository contains an indexer smoke function and frontend test tooling. No dedicated regression suite or Locust scenario was found.
+- No containers started or live data inspected. Documentation claims about corpus size, latency and cache performance remain unverified.
+
+## Updating this tracker
+
+After each milestone, record the date, changed paths, exact commands, test outcomes, known limitations and next action. Identify mocked versus live checks. Mark a milestone complete only when its exit check in the plan has supporting evidence.
+
+## Day 7 — Release verification
+
+- Added GitHub Actions, isolated Compose fixtures, live evaluation and [interview notes](docs/INTERVIEW_NOTES.md). See the [implementation report](docs/IMPLEMENTATION_REPORT.md) for changes, commands and limitations.
+- Full local Pytest and Chromium suite passed 91 tests in 13.40 seconds. The isolated CI script passed 30 enabled tests and one AI-disabled browser check. Qdrant recovery retained the fixture. No live infrastructure recreation.
+- Five live questions yielded keyword hit@5 of 60%, semantic hit@5 of 100%, one supported citation and four abstentions. Seven explicit MCP routing outcomes matched expectations.
+- Hosted CI, live port migration, credential rotation and broader quality measurement remain open.

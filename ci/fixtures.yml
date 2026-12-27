@@ -1,0 +1,21 @@
+# Layered only by ci/verify.sh, with a unique project and generated credentials.
+services:
+  crawler:
+    command:
+      - python
+      - -c
+      - |
+        import crawler
+        from kafka import KafkaConsumer
+        url = "https://example.org/python"
+        crawler.push_urls_to_kafka([url])
+        consumer = KafkaConsumer("urls-to-crawl", bootstrap_servers="kafka:9092",
+                                 auto_offset_reset="earliest", consumer_timeout_ms=15000)
+        record = next(consumer)
+        assert crawler.json.loads(record.value)["url"] == url
+        assert len(consumer.partitions_for_topic("urls-to-crawl")) == 3
+        consumer.close()
+        crawler.save_page(url, "Python programming", "Python is a programming language.")
+        crawler.cursor.execute("SELECT COUNT(*) FROM pages")
+        assert crawler.cursor.fetchone()[0] == 1
+        print("Fixture saved after consuming a real Kafka message on a three-partition topic.")

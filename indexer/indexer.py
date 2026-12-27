@@ -19,12 +19,6 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 
-log.info("Downloading NLTK data...")
-nltk.download('stopwords', quiet=True)
-nltk.download('punkt', quiet=True)
-log.info("NLTK data ready!") 
-
-
 es = Elasticsearch(
     os.getenv('ELASTIC_HOST', 'http://localhost:9200')
 )
@@ -41,7 +35,7 @@ conn = psycopg2.connect(
     host=os.getenv('POSTGRES_HOST', 'localhost'),
     database=os.getenv('POSTGRES_DB', 'searchdb'),
     user=os.getenv('POSTGRES_USER', 'admin'),
-    password=os.getenv('POSTGRES_PASSWORD', 'password')
+    password=os.environ['POSTGRES_PASSWORD']
 )
 cursor = conn.cursor()
 log.info("Connected to PostgreSQL!")
@@ -52,10 +46,10 @@ log.info("Connected to PostgreSQL!")
 def create_search_index():
     index_name = "web-pages"
 
-    # Delete old index if exists (fresh start)
+    # Reuse a compatible index. Document IDs are stable across batch runs.
     if es.indices.exists(index=index_name):
-        es.indices.delete(index=index_name)
-        log.info("Deleted old search index")
+        log.info("Updating existing search index in place")
+        return
 
     # Create new index with settings
     es.indices.create(
@@ -222,10 +216,11 @@ def index_all_pages(pagerank_scores):
 
         except Exception as e:
             error_count += 1
-            log.error(f" Error indexing {url[:50]}: {e}")
-
+            log.error("Document indexing failed")
     conn.commit()
     log.info(f" Indexing complete! Success: {success_count} | Errors: {error_count}")
+    if error_count or not success_count:
+        raise RuntimeError("Batch indexing incomplete")
     return success_count
 
 def test_search(query="python"):
@@ -233,8 +228,7 @@ def test_search(query="python"):
     Test that our index is working by
     running a quick search
     """
-    log.info(f" Testing search for: '{query}'")
-
+    log.info("Testing search")
     es.indices.refresh(index="web-pages")
 
     response = es.search(
@@ -254,15 +248,14 @@ def test_search(query="python"):
     hits = response["hits"]["hits"]
     total = response["hits"]["total"]["value"]
 
-    log.info(f" Found {total} results for '{query}'")
+    log.info("Search matched %d records", total)
     log.info(" Top 5 results:")
 
     for i, hit in enumerate(hits, 1):
         title = hit["_source"]["title"]
         score = hit["_score"]
         pr = hit["_source"]["page_rank"]
-        log.info(f"  {i}. {title[:60]} (score: {score:.2f}, PR: {pr:.3f})")
-
+        log.info("Rank %d score %.2f PageRank %.3f", i, score, pr)
     return hits
 
 if __name__ == "__main__":
@@ -285,9 +278,7 @@ if __name__ == "__main__":
         )[:5]
         log.info("🏆 Top 5 pages by PageRank:")
         for url, score in top_pages:
-            log.info(f"  PR:{score:.3f} → {url[:60]}")
-
-    
+            log.info("PageRank %.3f", score)
     log.info("Step 3: Indexing pages into Elasticsearch...")
     total_indexed = index_all_pages(pagerank_scores)
 

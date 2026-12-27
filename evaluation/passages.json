@@ -1,0 +1,5 @@
+[
+  {"id":1,"title":"Machine learning","url":"https://example.org/learning","text":"Machine learning algorithms learn patterns from training examples."},
+  {"id":2,"title":"Inverted index","url":"https://example.org/index","text":"An inverted index maps each term to the documents containing it."},
+  {"id":3,"title":"Search caching","url":"https://example.org/cache","text":"The query cache stores search results for five minutes."}
+]

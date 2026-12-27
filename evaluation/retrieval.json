@@ -1,0 +1,7 @@
+[
+  {"id":"python","question":"Which programming language created by Guido van Rossum uses indentation for blocks?","source":"https://en.wikipedia.org/wiki/Python_(programming_language)"},
+  {"id":"cs","question":"What field studies computation, algorithms and computer systems?","source":"https://en.wikipedia.org/wiki/Computer_science"},
+  {"id":"ai","question":"What field builds machines that can perform tasks requiring intelligence?","source":"https://en.wikipedia.org/wiki/Artificial_intelligence"},
+  {"id":"ml","question":"How do computers learn from examples?","source":"https://en.wikipedia.org/wiki/Machine_learning"},
+  {"id":"scraping","question":"What technique automatically extracts data from web pages?","source":"https://en.wikipedia.org/wiki/Web_scraping"}
+]

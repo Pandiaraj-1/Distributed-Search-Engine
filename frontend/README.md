@@ -1,3 +1,13 @@
+# SearchX search modes
+
+From the repository root, run `docker compose up -d --build --no-deps frontend` to update only the frontend. Open [SearchX](http://localhost:3000). The existing keyword API listens on localhost:8000. AI Search uses the separate authenticated agent on 127.0.0.1:8001 and the default allowed browser origins in [SECURITY.md](../SECURITY.md).
+
+Web Search opens by default and retains its results while you use AI Search. To ask a question, select AI Search and paste only the value of SEARCHX_AI_TOKEN from the local ignored .env into the masked field. Never paste the database password, MCP credential or provider key. The UI keeps the token in component memory across mode switches. Clear it with Clear access token or refresh the tab. Do not use an untrusted frontend or shared machine. This local interface assumes the standard ports.
+
+The AI form sends the question directly to the existing ask endpoint with top_k 2. It never submits questions to keyword autocomplete. The answer view shows status, the semantic retrieval method, measured elapsed time, numbered links and supporting excerpts. The ask endpoint uses semantic retrieval directly. No MCP trace or private model reasoning is displayed. Cancel aborts the browser request. A model already generating may continue on the server. Try Web Search if the agent is unavailable.
+
+See [evaluation and browser tests](../evaluation/README.md) for replay commands.
+
 # Getting Started with Create React App
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
