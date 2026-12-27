@@ -13,7 +13,7 @@ def test_status_and_stats(api):
     assert stats["database"]["total_pages"] == 12
     assert stats["database"]["total_links"] == 20
     assert stats["search_engine"] == {"indexed_documents": 12, "index_name": "web-pages"}
-    assert stats["popular_searches"] == [{"query": "python", "count": 2}]
+    assert stats["popular_searches"] == []
 
 
 def test_search_cache_and_pagination(api):
@@ -100,7 +100,7 @@ def test_readonly_route_does_not_update_popularity_or_cache(api):
     assert response.json()["results"][0]["page_id"] == 1
     api.legacy.r.get.assert_not_called()
     api.legacy.r.setex.assert_not_called()
-    api.legacy.r.zincrby.assert_not_called()
+    api.legacy.r.eval.assert_not_called()
     assert "page_id" not in api.get("/search?q=python&size=1").json()["results"][0]
 
 

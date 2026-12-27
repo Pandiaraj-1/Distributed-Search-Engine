@@ -7,6 +7,12 @@
 - Added the [stabilization plan](STABILIZATION_PLAN.md) for B01–B10, migration safeguards, RAG diagnostics and release gates.
 - Recorded the planning baseline of 81 passed and 10 skipped. Docker connectivity returned, while the frontend and keyword stack were stopped.
 
+### Fixed locally — Phase 4
+
+- B07 counts successful eligible cache hits, misses and numbered page requests through one post-response path. Optional Redis writes are never retried automatically.
+- B10 removes historical searches from autocomplete and stats. Only five reviewed public topics qualify for internal counts. The sorted set expires as a unit after 24 hours. The versioned response cache uses keyed digests, omits input text and expires after five minutes.
+- [Privacy limits and legacy cleanup](BUG_REPORT.md#privacy-and-accounting-policy) document operator steps. Existing Redis data was left untouched.
+
 ### Fixed locally — Phase 3
 
 - B05 updates changed page titles and bounded text in place. Unchanged crawls keep their timestamp. A one-URL refresh bypasses the visited check without clearing Redis or following links.

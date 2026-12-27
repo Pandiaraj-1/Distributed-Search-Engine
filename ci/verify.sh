@@ -41,6 +41,47 @@ print("Keyword search passed")
 PY
 }
 probe
+# Synthetic clients on this disposable project only. Exercise the real proxy
+# and the API client retry settings before starting any AI dependencies.
+python - <<'PRIVACY'
+import os
+import secrets
+import subprocess
+import time
+import httpx
+
+base = os.environ["SEARCHX_LIVE"] + "/api/"
+marker = "synthetic-private-" + secrets.token_hex(10)
+with httpx.Client(base_url=base, trust_env=False) as first:
+    sources = [first.get("search", params={"q": "database", "page": page})
+               .raise_for_status().json()["source"] for page in (1, 2, 1, 2, 1, 2)]
+    assert sources == ["elasticsearch"] * 2 + ["cache"] * 4
+    private = first.get("search", params={"q": marker}).raise_for_status()
+    assert private.headers["cache-control"] == "no-store"
+    invalid = first.get("search", params={"q": marker, "page": "invalid"})
+    assert invalid.status_code == 422 and marker not in invalid.text
+with httpx.Client(base_url=base, trust_env=False) as second:
+    suggestions = second.get("autocomplete", params={"q": "synthetic"}).raise_for_status()
+    stats = second.get("stats").raise_for_status()
+    assert marker not in suggestions.text + stats.text
+    assert stats.json()["popular_searches"] == []
+
+def compose(*args):
+    return subprocess.check_output(["docker", "compose", *args], stderr=subprocess.STDOUT,
+                                   timeout=15, text=True)
+
+for _ in range(10):
+    score = compose("exec", "-T", "redis", "redis-cli", "-n", "1", "ZSCORE",
+                    "search-popularity-v1", "database").strip()
+    if score == "6":
+        break
+    time.sleep(0.1)
+assert score == "6"
+logs = compose("logs", "--no-color", "frontend", "search_api")
+if marker in logs or "GET /api/search?" in logs:
+    raise AssertionError("Synthetic request leaked to application or proxy logs")
+print("Live proxy privacy, two clients, logs and six increments passed")
+PRIVACY
 docker compose up -d --wait --wait-timeout 120 agent_service
 bash agent_service/ingest.sh
 bash agent_service/ingest.sh | grep '"unchanged": 1'
@@ -55,7 +96,7 @@ with httpx.Client(timeout=20,trust_env=False) as client:
     print("Authenticated vector retrieval passed")
 PY
 if [[ "${RUN_BROWSER:-1}" == 1 ]]; then
-  env -u SEARCHX_ORIGINS SEARCHX_TEST_POSTGRES=1 SEARCHX_TEST_ELASTIC=1 python -m pytest -q tests
+  env -u SEARCHX_ORIGINS SEARCHX_TEST_POSTGRES=1 SEARCHX_TEST_ELASTIC=1 SEARCHX_TEST_REDIS=1 python -m pytest -q tests
 fi
 docker compose stop qdrant
 python - <<'PY'

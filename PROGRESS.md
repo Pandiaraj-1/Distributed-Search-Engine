@@ -1,6 +1,6 @@
 # SearchX AI progress
 
-**Current stage:** Stabilization Phase 3 passed locally on fix/searchx-stabilization. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
+**Current stage:** Stabilization Phase 4 passed locally on fix/searchx-stabilization. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
 
 Branch at inspection was `feature/searchx-ai`. See [PLAN.md](PLAN.md) for scope and acceptance checks and [AGENTS.md](AGENTS.md) for repository rules.
 
@@ -170,3 +170,13 @@ Local acceptance **PASS**. [Implementation report and commands](BUG_REPORT.md). 
 - First isolated run searchx-check-d92b72f447ab passed 135 tests in 41.37s. Rebuilt searchx-check-f8d879ad1025 with final crawler and agent changes. Full Pytest and Chromium verification passed 135 tests in 42.71s with zero skips. The live keyword browser probe also passed with AI stopped in 0.93s. These reruns are not additional unique cases.
 - The complete run uses bash ci/verify.sh with a temporary test environment. WSL used /tmp/searchx-review/bin/activate, LD_LIBRARY_PATH=$VIRTUAL_ENV/libs/usr/lib/x86_64-linux-gnu and PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64. Freshness checks use synthetic HTML and real PostgreSQL, Redis, Kafka, Elasticsearch, FastEmbed, Qdrant and MCP stdio. Failure injection and answer generation are mocked.
 - Final isolated script exited zero. Qdrant went from four chunks to one, removed three stale points, skipped an identical rerun and applied one title-only metadata update. Elasticsearch, MCP and RAG citation checks passed. Both isolated stacks were stopped with volumes retained. No user database migration, external crawl or hosted CI run. Phase 4 is pending approval.
+
+## Stabilization Phase 4 — B07 and B10
+
+Baseline e9d1feb. [Privacy policy, test evidence and operator runbook](BUG_REPORT.md#phase-4--b07-and-b10). Scope covers public keyword accounting, history isolation and cache minimization only.
+
+- Four failing pre-fix cases showed two increments for six successful requests, cross-client autocomplete disclosure, public stats disclosure and disclosure of a synthetic legacy member with a score of one million.
+- The final focused suite passed 12 tests in 15.30s. Eight cases used temporary Redis with mocked search infrastructure. The other four exercised rejection, authorization, logging, vocabulary fallback and ambiguous write behavior with mocks. A real connection refusal followed by a switch back to the healthy fixture verified the degraded search path.
+- On searchx-check-42d6fc4e762e, a live proxy probe with AI stopped verified two misses plus four hits gave six Redis increments, two-client history isolation, sanitized validation errors and no synthetic marker in the sampled frontend and API logs. The complete suite passed 147 tests in 54.36s with zero skips, including Playwright and all prior phases.
+- Reproduction used /tmp/searchx-review/bin/activate with LD_LIBRARY_PATH=$VIRTUAL_ENV/libs/usr/lib/x86_64-linux-gnu, PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 and bash ci/verify.sh. The script enabled SEARCHX_TEST_REDIS=1 alongside the existing PostgreSQL, Elasticsearch and browser targets.
+- Local acceptance PASS. The AI-disabled live Chromium rerun passed in 1.04s. Docker verification exited zero including Kafka replay, restoration, MCP and vector freshness. No user data cleanup or migration performed. Hosted CI remains unverified. Phase 5 is pending approval.

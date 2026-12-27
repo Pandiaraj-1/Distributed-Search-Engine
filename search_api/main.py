@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Query, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Query, HTTPException
 from searchx_security import install
 from pydantic import HttpUrl, ValidationError
 from elasticsearch import Elasticsearch, NotFoundError
@@ -9,7 +9,10 @@ from searchx_db import Database
 import json
 import os
 import logging
-from datetime import datetime
+import hmac
+import secrets
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -47,7 +50,9 @@ es = Elasticsearch(
 r = redis.Redis(
     host=os.getenv('REDIS_HOST', 'localhost'),
     port=int(os.getenv('REDIS_PORT', 6379)),
-    socket_timeout=3, socket_connect_timeout=3,
+    socket_timeout=1, socket_connect_timeout=1,
+    # Never repeat an increment if the server applied it but the reply was lost.
+    retry=Retry(NoBackoff(), 0),
     db=1  # db=1 to separate from crawler's db=0
 )
 
@@ -68,10 +73,46 @@ def root():
 
 CANDIDATE_LIMIT = 10_000
 MAX_PAGES = 1_000
+CACHE_TTL = 300
+CACHE_SECRET = secrets.token_bytes(32)
+# Explicitly reviewed public topics from the homepage. Never learned from users.
+PUBLIC_TOPICS = ("python", "machine learning", "artificial intelligence", "database", "algorithm")
+COUNTERS = "search-popularity-v1"
+COUNTER_TTL = 24 * 60 * 60
+# One expiry for the entire sorted set, fixed at the first increment.
+INCREMENT = """
+local ttl = redis.call('TTL', KEYS[1])
+if ttl < 0 and not redis.acl_check_cmd('EXPIRE', KEYS[1], ARGV[2]) then
+    return redis.error_reply('Expiry required')
+end
+redis.call('ZINCRBY', KEYS[1], 1, ARGV[1])
+if ttl < 0 then
+    redis.call('EXPIRE', KEYS[1], ARGV[2])
+end
+return 1
+"""
+
+
+def count_search(topic: str) -> None:
+    if topic not in PUBLIC_TOPICS:
+        return
+    try:
+        r.eval(INCREMENT, 1, COUNTERS, topic, COUNTER_TTL)
+    except redis.exceptions.RedisError:
+        log.warning("Optional search accounting unavailable")
+
+
+def public_topic(q: str) -> str | None:
+    if q.isascii():
+        normalized = " ".join(q.lower().split())
+        if normalized in PUBLIC_TOPICS:
+            return normalized
+    return None
 
 
 @app.get("/search")
 def search(
+    background_tasks: BackgroundTasks,
     q: str = Query(..., min_length=1, max_length=512, pattern=r"\S", description="Search query"),
     page: int = Query(1, ge=1, le=MAX_PAGES, description="Page number"),
     size: int = Query(10, ge=1, le=50, description="Results per page")
@@ -79,7 +120,12 @@ def search(
 
     if (page - 1) * size >= CANDIDATE_LIMIT:
         raise HTTPException(422, "Page out of range")
-    return _ranked_search(q, page, size, read_only=False)
+    result = _ranked_search(q, page, size, read_only=False)
+    topic = public_topic(q)
+    if topic:
+        # Run after the successful response. Both cache paths converge here.
+        background_tasks.add_task(count_search, topic)
+    return result
 
 
 @app.get("/readonly/search")
@@ -120,12 +166,14 @@ def indexed_document(page_id: int):
 
 
 def _ranked_search(q: str, page: int, size: int, *, read_only: bool) -> dict:
-    cache_key = f"search-v2:{q.lower()}:{page}:{size}"
     if not read_only:
+        digest = hmac.digest(CACHE_SECRET, q.lower().encode(), "sha256").hex()
+        cache_key = f"search-v3:{digest}:{page}:{size}"
         try:
             cached = r.get(cache_key)
             if cached:
                 result = json.loads(cached)
+                result["query"] = q
                 result["source"] = "cache"
                 return result
         except redis.exceptions.RedisError:
@@ -196,10 +244,10 @@ def _ranked_search(q: str, page: int, size: int, *, read_only: bool) -> dict:
         return final_response
 
     try:
-        r.setex(cache_key, 300, json.dumps(final_response))
-        r.zincrby("popular_searches", 1, q.lower())
+        payload = {k: v for k, v in final_response.items() if k != "query"}
+        r.setex(cache_key, CACHE_TTL, json.dumps(payload))
     except redis.exceptions.RedisError:
-        log.warning("Keyword cache or popularity update unavailable")
+        log.warning("Keyword cache write unavailable")
 
     return final_response
 
@@ -207,28 +255,9 @@ def _ranked_search(q: str, page: int, size: int, *, read_only: bool) -> dict:
 def autocomplete(
     q: str = Query(..., min_length=1, max_length=512, pattern=r"\S", description="Partial search query")
 ):
-    """
-    Returns up to 8 search suggestions:
-    1. From popular past searches (Redis)
-    2. From page titles (Elasticsearch)
-    Combined and deduplicated
-    """
-    suggestions = []
-
-    # Source 1: Popular past searches from Redis
-    # Get searches that start with the query
-    try:
-        popular = r.zrevrangebyscore(
-            "popular_searches", "+inf", "-inf",
-            start=0, num=20
-        )
-        for term in popular:
-            decoded = term.decode('utf-8')
-            if decoded.startswith(q.lower()):
-                suggestions.append(decoded)
-    except Exception:
-        log.warning("Autocomplete source unavailable")
-    # Source 2: Page titles from Elasticsearch
+    """Suggest public vocabulary and indexed titles, independent of search history."""
+    prefix = " ".join(q.lower().split())
+    suggestions = [topic for topic in PUBLIC_TOPICS if topic.startswith(prefix)]
     try:
         es_response = es.search(
             index="web-pages",
@@ -275,7 +304,7 @@ def stats():
     - Total links collected
     - Elasticsearch document count
     - Cache statistics
-    - Top 5 popular searches
+    - Legacy empty popularity list for response compatibility
     """
     try:
         with db.transaction() as cursor:
@@ -294,18 +323,6 @@ def stats():
 
         # Redis stats
         cache_keys = r.dbsize()
-        popular = r.zrevrangebyscore(
-            "popular_searches", "+inf", "-inf",
-            start=0, num=5
-        )
-        top_searches = [
-            {
-                "query": p.decode('utf-8'),
-                "count": int(r.zscore("popular_searches", p))
-            }
-            for p in popular
-        ]
-
         return {
             "database": {
                 "total_pages": total_pages,
@@ -320,7 +337,7 @@ def stats():
             "cache": {
                 "total_cache_keys": cache_keys
             },
-            "popular_searches": top_searches
+            "popular_searches": []
         }
 
     except Exception:

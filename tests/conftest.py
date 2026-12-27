@@ -39,8 +39,6 @@ def api(mcp_headers):
         cache = {}
         module.r.get.side_effect = cache.get
         module.r.setex.side_effect = lambda key, ttl, data: cache.update({key: data})
-        module.r.zrevrangebyscore.return_value = [b"python"]
-        module.r.zscore.return_value = 2
         module.r.dbsize.return_value = 1
         connect.return_value.closed = 0
         cursor = connect.return_value.cursor.return_value.__enter__.return_value

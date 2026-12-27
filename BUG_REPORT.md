@@ -209,3 +209,63 @@ git diff --check
 ### Phase 3 acceptance — B05 PASS, B06 PASS locally
 
 On the final rebuilt isolated stack, bash ci/verify.sh returned zero. Full suite including Playwright and Phase 1/2 regressions passed **135 tests in 42.71s with zero skips**. The additional AI-disabled live browser check passed in 0.93s. The eight focused PostgreSQL cases and thirteen ingestion cases also passed separately. Real Qdrant reported one metadata-only update and returned the revised title. The encoder rejection check used a mock. The script stopped both test stacks across runs and kept their volumes. No production migration approval, live model quality claim or hosted workflow result is implied.
+
+## Phase 4 — B07 and B10
+
+### Evidence before application edits
+
+Baseline e9d1feb. All four original regression checks in tests/test_stabilization_privacy.py failed using fresh loopback-only Redis instances, synthetic markers, FastAPI TestClient and mocked PostgreSQL and Elasticsearch. Six valid requests for python (two initial page misses, then four cache hits in total) produced a score of 2 instead of 6. A second client received a synthetic marker through a prefix suggestion. Public stats included the marker. Seeding an unrelated synthetic legacy member with score 1,000,000 still exposed it in autocomplete. Frequency alone cannot establish that a string is public. No existing search history was read.
+
+### Privacy and accounting policy
+
+**B07 cause.** _ranked_search() returned a Redis cache hit before reaching the old ZINCRBY. The same block wrote the cache and counted a miss, so a cache write error could suppress that count.
+
+**B10 cause.** The API took unreviewed strings directly from public requests into an unbounded sorted set. autocomplete() and stats() published its contents. Raw lowercase queries appeared in Redis keys and the first caller's original query was in the cached response. An uppercase variant could receive that earlier spelling.
+
+**Policy decision.** Only the five fixed, already-public homepage topics qualify for internal aggregate counts. They are python, machine learning, artificial intelligence, database and algorithm. The allowlist in [search_api/main.py](search_api/main.py) is reviewed in source. New terms require review. Accept only ASCII, lowercase it, trim and collapse whitespace, then require an exact match. Suffixes, identifiers, punctuation and non-ASCII lookalikes do not qualify. An approved word can still be privately meaningful. No term counts are published. The allowlist is independent of frequency, Elasticsearch content and legacy Redis data.
+
+| Route | Behavior |
+| --- | --- |
+| GET /search | Echo the current caller's query. Each successful eligible HTTP request counts once, including cache hits, cache misses, pagination, repeated requests and valid empty results. Invalid input, rejected origins, rate limits, failed retrieval and unapproved vocabulary never schedule a counter. |
+| GET /autocomplete | Up to eight deduplicated suggestions from fixed public prefix matches and Elasticsearch public document titles. No Redis reads or writes. The query field is the caller's own input. If Elasticsearch fails the public vocabulary still works. |
+| GET /stats | Keeps database, index and DB 1 key-count metrics. The existing popular_searches field is always an empty list. No history or approved member names returned. The key count includes all DB 1 keys. A database or required stats dependency failure can still yield 503. |
+| GET /readonly/search | Existing MCP bearer authorization, size limits, IDs and ranking. Bypasses all Redis access, including analytics. |
+| GET /readonly/stats | Existing protected projection exposes page, link and document counts. No term history. |
+
+**Accounting.** search() calls _ranked_search() once and schedules at most one count_search() FastAPI background task on the successful response. Both hot and cold paths converge there. Tasks receive only the canonical approved topic. Redis DB 1 uses a server-side script for atomic ZINCRBY and a fixed expiry on the sorted set search-popularity-v1. The initial write checks EXPIRE permission with Redis 7+ ACL support. TTL is 86,400 seconds for the whole set from first use. Later increments never extend the window, including near expiry. The next event after expiry starts a new window. At most five members are written by this code. Existing data in any sorted set cannot feed public responses.
+
+Each task attempts one script execution. Redis client retries are set to zero and socket connect/read timeouts to one second. No application retry or backlog. A network failure after execution may leave the counter incremented. A crash, timeout, unavailable Redis or missing script permissions can lose counts. Analytics are best effort, not durable billing or unique-user measurements. The public search endpoint remains public. The existing boundary rejects unauthorized MCP requests before their handlers. Public requests are not attributed to an identity.
+
+**Response cache.** search-v3 uses a process-random 32-byte HMAC-SHA256 key over the lowercase query, plus page and size. SETEX bounds entry lifetime to 300 seconds from write. Query text is omitted from the stored response. On hits the request's own spelling is reattached. Process restarts and separate workers have distinct keys, so sharing and warm cache hit rates may decrease. Payloads still contain public titles, URLs, scores, dates and totals. The cache is pseudonymous. Hashing alone does not guarantee anonymity. Repeated keys reveal equality within a process, returned documents can imply topics, and the source field can reveal cache hits. Cache write or read failures remain independent of successful search accounting. Phase 2 scoring, ordering, URL filtering, fragment grouping, window and pagination remain unchanged.
+
+### Logging review and compatibility
+
+[Frontend](frontend/src/App.tsx) reads suggestions and database.total_pages. The existing response structures support both without UI changes. [Boundary](searchx_security/__init__.py) generates request IDs, records route templates, status and duration and sanitizes errors. Keyword, autocomplete and stats responses additionally use Cache-Control: no-store. The application never logs a search string as a diagnostic field. Cache and accounting failures use constant log messages. [Uvicorn](search_api/Dockerfile) raw access logs remain disabled, as do [Nginx](frontend/nginx.conf) access logs. Nginx critical errors, upstream proxies, browser tools, Redis monitoring, Elasticsearch diagnostics and external tracing systems can still record request details. GET query strings reach the API and relevant search text goes to Elasticsearch. Public titles may contain sensitive information if unsafe content was indexed. Protect and curate the corpus, disable raw URL/body capture throughout deployment and use encrypted transport for remote access. Redis expiration does not erase backups or persisted historical logs.
+
+### Legacy cleanup runbook — separate approval required
+
+No cleanup performed. Use an authorized maintenance connection only after owner approval. Do not point the regression tests at an existing service.
+
+1. Verify the target instance and DB 1 through deployment inventory. Upgrade every API worker and stop legacy writers first. Old search:* and search-v2:* response keys are unreachable from v3. Allow normal 300-second TTL expiry after the last old writer. Avoid enumerating keys because their names contain raw queries.
+2. With explicit cleanup approval, use a restricted operator session connected to DB 1. Check only TYPE popular_searches, TTL popular_searches and optionally ZCARD popular_searches. Stop if the target is ambiguous or the type differs from zset. If absent, no action is necessary. Never display members or export history to logs.
+3. For an approved exact-key retirement, set EXPIRE popular_searches 300 NX on Redis 7+ if it is persistent. If an existing TTL exceeds 300 seconds, shorten it with EXPIRE popular_searches 300 LT. Do not extend a shorter retention. After the interval verify EXISTS popular_searches returns 0. Expiry is irreversible without a backup. Handle any legal hold or backup retention separately.
+4. Do not touch crawler DB 0, visited_urls, unrelated keys, search-popularity-v1 or active search-v3 entries. No broad cleanup. Escalate unexpected persistent old response keys for a separately approved exact-key inventory and remediation plan without logging their contents.
+
+### Manual verification
+
+On a Docker-enabled test host with pinned test requirements and Playwright Chromium installed, use Bash in the repository root. Ports 13000, 18000 and 18001 must be free for the full run.
+
+```bash
+python -m pip check
+SEARCHX_TEST_REDIS=1 python -m pytest -q tests/test_stabilization_privacy.py
+RUN_BROWSER=1 bash ci/verify.sh
+git diff --check
+```
+
+[Privacy regressions](tests/test_stabilization_privacy.py) use synthetic clients and temporary loopback Redis with tmpfs. The [isolated runner](ci/verify.sh) generates a new project with ephemeral credentials. The proxy privacy probe targets only that stack before starting AI. The test checks a synthetic marker against that project's API and frontend logs without printing the logs. Existing [baseline](tests/test_day1.py) and [pagination](tests/test_stabilization_search.py) tests assert the new empty schema field and script accounting path. Updated [fixtures](tests/conftest.py) no longer inject history. [CI](.github/workflows/ci.yml) opts into the disposable Redis tests.
+
+### Phase 4 acceptance — B07 PASS, B10 PASS locally
+
+- The focused suite passed 12 cases in 15.30 seconds. With healthy disposable Redis the original six calls counted six instead of two. Thirty-six concurrent mixed-case and whitespace variants produced one canonical member with a count of 36. Unapproved terms produced no analytics entries. A simulated ambiguous write was attempted once. A refused loopback connection left search available and the healthy client subsequently served misses and hits.
+- Verified a real counter TTL no greater than 86,400 seconds. Short test TTLs exercised actual cache and sorted-set expiration without a day-long wait. A second increment left the original expiry deadline unchanged. The old high-score member and synthetic private queries remained absent from public suggestions and stats.
+- Isolated Docker project searchx-check-42d6fc4e762e passed a separate live Nginx, Redis and Elasticsearch check with AI disabled. It confirmed six increments for six requests, no cross-client marker, sanitized errors and no marker in the sampled API or frontend logs. Full suite including Chromium passed **147 tests in 54.36 seconds, zero skipped**. The separate AI-disabled live browser rerun passed in 1.04 seconds. Phase 1 Kafka replay, Phase 2 pagination and Phase 3 freshness checks passed. The isolated runner exited zero. Hosted CI and historical data cleanup were not run.

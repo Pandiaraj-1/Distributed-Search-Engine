@@ -130,11 +130,11 @@ def test_old_cache_ignored(api):
     assert cache.setex.call_args.args[1] == 300
 
 
-@pytest.mark.parametrize("operation", ["get", "setex", "zincrby"])
+@pytest.mark.parametrize("operation", ["get", "setex", "eval"])
 def test_redis_unavailable(api, operation):
     getattr(api.legacy.r, operation).side_effect = RedisError("private")
     serve(api, mixed_hits())
-    data = api.get("/search?q=rank&size=2&page=2").json()
+    data = api.get("/search?q=python&size=2&page=2").json()
     assert [r["url"] for r in data["results"]] == [u for u, _ in reference(mixed_hits())[2:4]]
     assert data["total"] == 6
 

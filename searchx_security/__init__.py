@@ -101,7 +101,7 @@ class Boundary:
                 status = message["status"]
                 headers = message["headers"]
                 headers.append((b"x-request-id", rid.encode()))
-                if protected:
+                if protected or (not self.agent and path in ("/search", "/autocomplete", "/stats")):
                     headers.append((b"cache-control", b"no-store"))
                 if origin in self.origins and not any(k == b"access-control-allow-origin" for k, _ in headers):
                     headers.extend([(b"access-control-allow-origin", origin.encode()),
