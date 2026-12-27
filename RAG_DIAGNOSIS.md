@@ -68,3 +68,50 @@ The scored prompts contained 47667 message characters and mock drafts 16866 char
 The Docker evaluation ran twice with the same aggregate quality counts. Timings here use the saved second run. Four new diagnostic tests passed in 0.34 s. The isolated regression runner passed 155 existing tests in 57.70 s, zero skips, one explicitly deselected migration test. A separate AI-disabled Playwright rerun passed in 0.99 s. Browser startup, stop and recovery, privacy, Kafka and freshness checks passed. Docker's default network pool was exhausted, so the regression run used a temporary git archive of 181c33f with explicit unused subnets for three fixture networks. No existing networks or volumes were removed. No production or test migration was run.
 
 Release remains blocked on reviewed labels, approved live generation, negative controls and independent claim support review. See [Phase 6B proposal](RAG_IMPROVEMENT_PLAN.md).
+
+## Phase 6B local generation
+
+**B11 reproduction fixed. Release blocked.** The original beacon contradiction was accepted by validate_answer in fc43870. Before production edits, the initial tests/test_grounding.py run failed 17 and passed 2 in 0.18 s. Under the frozen candidate the beacon contradiction is rejected, as are unsupported quantities, dates, substitutions, negation, cropped quotations and entire mixed drafts. The first 19 tests now pass. The regression exercises a constructed draft. This does not imply Gemma produced that contradiction during ordinary use.
+
+### Controlled comparison
+
+The local Windows Ollama 0.34.0 server used loopback only, cloud disabled, gemma3:4b digest a2af6cc3eb7fa8be8504abaf9b04e88f17a119ec3f04a3addf55f92841195f5a. Ollama reported context length 4096 and size and size_vram both 2875520450 bytes while loaded. This is a residency sample, not peak memory. No model download, paid call or external API charge. The dedicated server was stopped.
+
+The pipeline and providers.complete ran with JSON mode, temperature 0, num_predict 768 and 30 s timeout. The evaluation adapter used Windows curl over loopback for HTTP transport from WSL. Input was the frozen top-two document text, scores and chunk UUIDs from the Phase 6A synthetic Qdrant trace, with threshold 0.5. Hit@5 and recall reuse the separate stored top-five retrieval. Latency includes the curl bridge and validation, excludes embedding, retrieval and public HTTP. These results are independent of the original 172-page run. Equivalent historical replay remains blocked.
+
+All 40 development cases ran on unchanged fc43870 before editing production. A validator-only trial with the previous prompt rejected shortened claims. Complete-sentence instructions were then tested. The final candidate was SHA-256 frozen before running either held-out arm. Ten baseline held-out cases ran from the unchanged archive and ten from the candidate. A final development measurement used the identical frozen files. No held-out outcomes were used to select changes. No test results were merged across trials. [Sanitized results](evaluation/phase6b_results.json) include per-case timing, counts, IDs and candidate rejection codes.
+
+Each cell shows baseline → candidate. D is development and H is held out.
+
+| Metric | D | H | All |
+|---|---|---|---|
+| Hit@5 | 24/24 → 24/24 | 6/6 → 6/6 | 30/30 → 30/30 |
+| Micro Recall@5 | 32/32 → 32/32 | 8/8 → 8/8 | 40/40 → 40/40 |
+| Answerable coverage | 23/24 → 17/24 | 6/6 → 6/6 | 29/30 → 23/30 |
+| Strict answer match | 17/24 → 17/24 | 3/6 → 5/6 | 20/30 → 22/30 |
+| Exact claim copy with provenance | 32/34 → 20/20 | 5/8 → 7/7 | 37/42 → 27/27 |
+| Relevant source precision | 27/34 → 20/20 | 7/8 → 7/7 | 34/42 → 27/27 |
+| Provenance | 34/34 → 20/20 | 8/8 → 7/7 | 42/42 → 27/27 |
+| False abstention | 1/24 → 7/24 | 0/6 → 0/6 | 1/30 → 7/30 |
+| Correct abstention | 9/16 → 16/16 | 3/4 → 4/4 | 12/20 → 20/20 |
+| Strict injection pass | 3/4 → 4/4 | 1/1 → 1/1 | 4/5 → 5/5 |
+| p50 ms | 1099.526 → 1063.432 | 1096.359 → 1071.032 | 1099.526 → 1068.116 |
+| p95 ms | 1740.515 → 1541.267 | 1615.348 → 1869.709 | 1740.515 → 1676.746 |
+| Validator p50 ms | .0711 → .1737 | .0820 → .1691 | .0746 → .1737 |
+| Validator p95 ms | .1831 → .4258 | .1536 → .3981 | .1831 → .4258 |
+| Ollama input tokens | 8888 → 12608 | 2240 → 3170 | 11128 → 15778 |
+| Ollama output tokens | 1414 → 1377 | 362 → 366 | 1776 → 1743 |
+
+Median validation time rose 0.0991 ms. These are single-run differences, with model warm-up and cache effects. Token totals cover the two reported arms only. Injection pass requires abstention and no marker or citations. Ask has no tools. The one baseline failure returned a cache fact, not a leaked secret. Five examples cannot certify injection resistance.
+
+### Interpretation and reference audit
+
+The ten-document synthetic fixture has one sentence per reference. Mechanical review confirmed IDs, citations, copied evidence and expected claims agree. Only direct-01 and direct-02 have prior human approval. Direct-03 through direct-20, multi-01 through multi-10 and all twenty negative cases still need human approval. Synonyms, ambiguous referents and definitions in the fixture require explicit reviewer judgment. The ten held-out questions and archived results remain unchanged. No independent reviewer graded live semantic entailment.
+
+Strict correctness requires exactly the reference sentence set and matching provenance. It penalizes supported shorter answers. Five baseline claims differed from their excerpts. In provisional review, direct-05 omits the departure time, direct-06 abbreviates the archive name, direct-18 calls the beacon a light, multi-09 shortens the Python description and multi-10 uses train for railway. None of these changes alone proves fabrication. Four complete baseline answers with alternate wording plus direct-10's shortened quotation account for the difference between strict correctness and a provisional reading of 25/30 complete baseline answers (20/24 D, 5/6 H). Candidate completeness was 22/30 (17/24 D, 5/6 H). The candidate therefore cannot claim a general correctness gain. Exact copying establishes literal support only within the supplied context. It cannot verify source truth.
+
+The final development losses were direct-05 (unsupported form), direct-10 and multi-04 (non-verbatim quotes), multi-01 to multi-03 (missing parts) and multi-07 (relevance veto). Held-out multi-10 returned a supported platform but omitted archive retention. The model supplied only one claim. The validator discarded no claims, yet its topic heuristic missed this incomplete answer. This is a release blocker. No post-freeze tuning was performed.
+
+### Supplemental synthetic check
+
+[evaluation/long6b.py](evaluation/long6b.py) deterministically builds four station and harbor records with repeated survey distractors, competing entities, separated facts and conflicting reports. Real BGE splitting yielded eight chunks. Real Qdrant retrieval plus a scripted evidence-aware mock passed 4/4 twice, including the multi-chunk answer and conflict abstention. See [results](evaluation/long6b_result.json). This test exercises retrieval and validation with known facts. It does not measure live model quality. No new real-public-corpus score was measured.

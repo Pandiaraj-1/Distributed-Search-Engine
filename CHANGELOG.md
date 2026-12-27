@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Phase 6B — B11 candidate
+
+- Require complete cited extracts and reject an entire draft on failed support, relevance or verification. The answer contract is unchanged. Expect more abstentions on paraphrases and compound questions.
+- Add fixed RAG diagnostic codes, local Gemma comparisons, long synthetic fixtures and regression coverage. [Quality release remains blocked](RAG_DIAGNOSIS.md#phase-6b-local-generation).
+
 ### Phase 5 — B08 and B09
 
 - Routed AI questions through the browser origin with optional Docker DNS discovery and a local development proxy. Deploy the new network definition with the frontend. Separate AI projects need the shared network overlay described in README.md.

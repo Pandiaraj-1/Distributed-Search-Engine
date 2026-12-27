@@ -52,9 +52,9 @@ async def trace(case: dict) -> dict:
 
     original = rag.validate_answer
 
-    def validate(raw, sources):
+    def validate(raw, sources, *args):
         row["selected"] = describe(sources)
-        return original(raw, sources)
+        return original(raw, sources, *args)
 
     row["retrieved"] = describe(hits)
     with (patch.object(rag, "retrieve", search),

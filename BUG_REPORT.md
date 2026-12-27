@@ -279,3 +279,11 @@ Before production edits, all four initial tests in tests/test_stabilization_heal
 - B08. AiSearch now posts to /api/ai/ask on the page origin. Nginx resolves a dedicated, fixed agent alias at request time. The browser no longer needs the host port. Real Chromium received 503 with AI absent or stopped and 200 with a cited answer both before and after restart. Keyword search remained usable.
 - B09. The root discovery handler never inspected storage. Compose now uses /health/ready and the frontend equivalent /api/health/ready. PostgreSQL and Elasticsearch outages returned 503. Redis loss returned 200 degraded. Each dependency recovered without an API restart. /health/live stays independent.
 - All four original cases passed after the fix. See PROGRESS.md for timing, coverage and residual risks.
+
+## B11 — Unsupported claims with genuine citations · mitigation verified, release blocked
+
+At fc43870 validate_answer verified quote membership but emitted unrestricted model text. The synthetic claim “The beacon never flashes.” with quote “The beacon flashes twice.” passed 1/1 before and 0/1 after. Initial regression suite 17 failed, 2 passed. All 28 final grounding tests pass.
+
+agent_service/app/rag/grounding.py verifies a complete source sentence, vetoes detectable conflicts and checks question relevance and compound coverage. pipeline.py emits the verified quote, rejects the whole draft on any failure, and records only constant diagnostic reasons. No reduced thresholds or partial salvage. These checks cannot prove that a source is true, resolve arbitrary cross-document conflicts or guarantee completeness.
+
+The held-out multi-10 reply omitted a requested fact despite a genuine platform citation. Keep this defect release-blocking pending a separately approved completeness investigation and fresh independent validation. See [results](RAG_DIAGNOSIS.md#phase-6b-local-generation).

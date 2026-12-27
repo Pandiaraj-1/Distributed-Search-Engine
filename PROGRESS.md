@@ -1,6 +1,6 @@
 # SearchX AI progress
 
-**Current stage:** Stabilization Phase 4 passed locally on fix/searchx-stabilization. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
+**Current stage:** Phase 6B candidate frozen on fix/searchx-stabilization. Quality release blocked on completeness, coverage and independent review. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
 
 Branch at inspection was `feature/searchx-ai`. See [PLAN.md](PLAN.md) for scope and acceptance checks and [AGENTS.md](AGENTS.md) for repository rules.
 
@@ -220,3 +220,11 @@ docker run --rm --network none -v "$PWD/frontend/src/setupProxy.js:/frontend/src
 ~~~
 
 The runners create isolated projects and stop them without deleting volumes. Hosted CI, sustained load, a complete npm start session and public TLS termination were not exercised. Use HTTPS for remote access, configure exact origins and restrict the shared Docker network to trusted services. Internal HTTP relies on network trust. No Phase 5 release blocker observed in the tested setup.
+
+## Phase 6B — B11 controlled grounding
+
+The initial B11 tests reproduced 17 failures and 2 passes before implementation. The [frozen candidate](evaluation/phase6b.freeze) passed 28 grounding tests. Full verification in searchx-check-4685abec07b4 passed 188 tests in 62.17 s with no skips or deselections. The separate AI-disabled browser rerun passed in 1.02 s. The runner exercised real PostgreSQL, Elasticsearch, Redis, Kafka, Qdrant, MCP and Chromium, including AI absence, startup, stop and restoration. Migration SQL ran only in the existing random postgres:14 fixture, with a temporary data filesystem and a randomly published loopback port. No existing database or data volume was attached.
+
+Docker's default address pool was exhausted during Phase 6A. For this run a temporary archive of fc43870 plus the production and regression changes used unused subnets 10.233.61.0/24 through 10.233.63.0/24 for default, ai_private and agent_http. Only the temporary fixture YAML changed. No network or volume cleanup was performed.
+
+The [live synthetic evaluation](RAG_DIAGNOSIS.md#phase-6b-local-generation) used local Gemma and frozen retrieval. Correct abstention rose from 12/20 to 20/20. Answerable coverage fell from 29/30 to 23/30. Held-out multi-10 was incomplete. Production approval remains blocked. Phase 7 has not started.

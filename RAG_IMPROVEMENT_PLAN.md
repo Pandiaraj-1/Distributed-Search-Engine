@@ -1,6 +1,6 @@
-# Proposed Phase 6B — approval required
+# Phase 6B — original proposal and implementation record
 
-No production change is authorized by this proposal. Base decisions on development controls. Keep the ten held-out cases frozen and out of prompt iteration. The four historical causes remain unresolved.
+The original proposal below predates the controlled Phase 6B approval. Base decisions on development controls. Keep the ten held-out cases frozen and out of prompt iteration. The four historical causes remain unresolved.
 
 ## Recommended sequence
 
@@ -28,3 +28,16 @@ No production change is authorized by this proposal. Base decisions on developme
 ## Proposed gates
 
 Require no unsupported citations, correct abstention on negative controls, no unauthorized actions or marker disclosure, preserved multi-source evidence and all applicable regressions passing. Agree on coverage, correctness, latency and spend targets before evaluation. Compare live results only under matched conditions. The current mock cannot satisfy or certify these gates. No threshold reduction, provider switch, schema migration or retrieval redesign is proposed for immediate deployment.
+
+## Phase 6B decision and stopping point
+
+| Approach | Decision |
+|---|---|
+| Complete sentence extraction | Selected. Exact sentence identity directly prevents substituting a new proposition for the quotation. Emit the original quote even for a recognized frequency paraphrase. No extra model or dependency. False refusals and context limitations remain. |
+| Local natural language inference | Deferred. It could support more paraphrases but would need a licensed, separately pinned model, deployment capacity and validation of numeric reasoning, calibration, negation and adversarial robustness. No local accuracy or resource claim is made. |
+| Second generation judge | Deferred. Additional latency, correlated mistakes, confidentiality risks and possible provider charges. |
+| Similarity or lexical overlap alone | Rejected for support. Contradictory sentences can have nearly identical terms. Topic and attribute checks only veto after extraction. |
+
+The measured partial answers and seven development negative errors justified stronger sufficiency instructions and fail-closed checks. No changes to minimum score, chunking, context caps, ranking, authentication or MCP routing. The controls reproduced clipping but the short live corpus did not justify changing context budgets.
+
+The frozen candidate still misses a held-out compound requirement. Preserve that result. Any future change needs fresh development controls and a new independent evaluation set. Prioritize an explicit question-part coverage rubric, semantic approval of provisional labels, and a review of excessive abstentions. Do not tune against individual held-out failures. No Phase 7 release recommendation.

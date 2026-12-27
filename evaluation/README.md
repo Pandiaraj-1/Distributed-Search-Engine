@@ -90,3 +90,37 @@ Within each group, A denotes answerable cases (30 overall), N expected abstentio
 - Live generation is BLOCKED. Do not use the historical release command as an isolated runner. It reads local configuration and contacts existing services.
 
 Read [diagnosis](../RAG_DIAGNOSIS.md) and [proposed next experiments](../RAG_IMPROVEMENT_PLAN.md) before interpreting these numbers.
+
+## Phase 6B live synthetic comparison
+
+[Results](phase6b_results.json) and [diagnosis](../RAG_DIAGNOSIS.md#phase-6b-local-generation) cover the local 0.34.0 Ollama model. Each pair is a count and denominator, except ms and validation_ms which are median and nearest-rank p95. Retrieval is reused from phase6_baseline.json. The live runner reconstructs selected Match inputs from immutable top-two IDs, chunks and scores, calls the production LangChain pipeline and provider and bridges HTTP to Windows loopback using curl.exe from WSL. No API key is read. No public service or original user collection is needed.
+
+The script refuses an absent or mismatched model digest. On Windows start a dedicated process in a private PowerShell session with the already installed model. Stop this process after evaluation. Do not publish the port.
+
+~~~powershell
+$env:OLLAMA_HOST = '127.0.0.1:21562'
+$env:OLLAMA_NO_CLOUD = '1'
+ollama serve
+~~~
+
+From the repository root in WSL with test requirements active, use the following commands to reproduce the frozen comparison. Raw synthetic drafts stay in a private temporary directory. Never run this diagnostic adapter on private data. Do not commit temporary drafts. Only sanitized counts are exported.
+
+~~~bash
+set -eu
+umask 077
+D=$(mktemp -d)
+git archive fc43870 | tar -x -C "$D"
+cp evaluation/live6b.py "$D/evaluation/"
+sha256sum -c evaluation/phase6b.freeze
+(cd "$D" && python -m evaluation.live6b development > olddev)
+(cd "$D" && python -m evaluation.live6b held_out > oldheld)
+python -m evaluation.live6b held_out > "$D/newheld"
+python -m evaluation.live6b development > "$D/newfinal"
+python -m evaluation.score6b "$D"/{olddev,oldheld,newfinal,newheld} > "$D/report.json"
+bash evaluation/phase6.sh --long > "$D/long.json"
+python -m pytest -q tests/test_grounding.py tests/test_phase6_evaluation.py
+~~~
+
+Use --replay followed by a private output path for same-prompt offline replay only. Replays check prompt hashes and report zero new token usage. Use the unchanged archive for historical mock behavior. The long fixture uses a scripted provider and a new network-disabled Docker namespace. Do not pool it with live results.
+
+Scoring checks full reference text and exact citations, distinct expected document sets and output count. A strict miss can still express a supported paraphrase. Exact-copy support counts emitted quotes identical to the cited answer text with verified provenance. Relevant citations match expected page IDs in this one-sentence corpus. Recall is micro-averaged over required document IDs. For independent review inspect positive claims, requested subquestions and negative labels separately. All new cases beyond the two approved Day 6 cases require human sign-off.
