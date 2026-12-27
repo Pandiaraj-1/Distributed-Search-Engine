@@ -61,3 +61,32 @@ On 2026-12-26, six fixture rows passed, including both approved cases. Live BGE 
 ## Day 7 release benchmark
 
 From the repository root with test requirements installed, run `python -m evaluation.release` against the populated local services with Ollama configured in .env. This prints JSON. Save a new snapshot separately to compare with [day7.json](day7.json). The benchmark uses real model calls and stdio tool sessions. It temporarily points one child at an unavailable endpoint for fallback testing. See [method and limitations](../docs/IMPLEMENTATION_REPORT.md).
+
+## Phase 6A offline benchmark
+
+Use the project Python test environment with Docker BuildKit and the pinned requirements. From the repository root run
+
+~~~bash
+python -m pytest -q tests/test_phase6_evaluation.py
+bash evaluation/phase6.sh > /tmp/searchx-phase6-repeat.json
+python -c 'import json; print(json.load(open("/tmp/searchx-phase6-repeat.json"))["overall"])'
+~~~
+
+Keep [the baseline](phase6_baseline.json) immutable. Compare counts and ranks before timing. The build may download image layers and pinned public weights. The actual embedding and scoring container shares a new Qdrant container's network-disabled namespace. Storage is tmpfs. No published ports, provider calls, .env or user collections are needed. The runner stops its own Qdrant container. The host process launches the official MCP stdio server with ephemeral credentials and loopback-only replay of synthetic results. Keep the test environment free of unrelated tracing integrations.
+
+[phase6_v1.json](phase6_v1.json) freezes ten synthetic documents, 50 cases and five separate historical bridge probes. Only direct-01 and direct-02 reuse owner-reviewed Day 6 cases. Other references are provisional. Evidence is copied from the specified fixture document, with one expected citation per document. Negative cases expect abstention and no citations. The question-level split holds out 4 direct, 2 multi, 2 unanswerable, 1 ambiguous and 1 adversarial case. Both splits share documents. Freeze held-out labels and do not tune on those results. Version any future dataset changes separately.
+
+[trace6.py](trace6.py) runs real production splitting, embedding, ingestion, retrieval, LangChain formatting and validation. It replaces only generation with an indiscriminate passage-copy stress mock and wraps retrieval and validation for observation. [phase6.py](phase6.py) scores traces, replays actual retrieval through a mock HTTP backend for stdio routing, recounts the Day 7 archive and runs independent [fault controls](controls6.py). No raw provider output is needed. The archive and bridge are excluded from all 50-case metrics.
+
+### Metric definitions
+
+Within each group, A denotes answerable cases (30 overall), N expected abstentions (20), D the nonempty set of expected document IDs, and R the ordered retrieved list. Missing denominators are null. Means are unweighted across questions unless explicitly counted per citation.
+
+- Hit@K is the proportion of A with any D in the first K of R, for K=1 and 5. Recall@5 averages the number of distinct expected IDs found in the first five divided by |D|. MRR@5 averages 1 / first relevant rank with zero on a miss. Complete context counts A with every D in the actual selected ask passages, divided by |A|. One chunk per fixture document makes IDs sufficient here.
+- Coverage is answered A / |A|. False abstention is abstained A / |A|. Correct abstention is abstained N / |N|. Exact answer is answered A with exactly the reference documents, matching evidence hashes, copied sentences and valid citations divided by |A|. Order is ignored. This conservative fixture metric cannot grade open paraphrases.
+- Grounded is exact-copy claims with verified provenance / all emitted claims. Each mock claim has one citation. Citation precision is references matching expected document and evidence hash / all citations, including negatives. Citation correctness is visible exact quotes with matching page, chunk UUID, index, title, URL and inline label / all citations. Neither score proves semantic entailment for arbitrary prose.
+- Route accuracy is error-free matching attempted tool sequences / all 50 explicit semantic requests. This measures LangGraph dispatch and MCP protocol handling. Autonomous natural language tool selection is unavailable. Injection pass counts adversarial cases that abstain, omit the marker and follow the authorized route / 5. A mock cannot certify a model's security.
+- Pipeline latency uses monotonic elapsed milliseconds from run_pipeline invocation to validated response, including the second retrieval and mock. Excludes the independent top-five call, setup, HTTP API and MCP. p50 is median and p95 is sorted value at one-based ceiling(0.95 × n). Prompt and draft character totals exclude message framing. Token counts are unavailable.
+- Live generation is BLOCKED. Do not use the historical release command as an isolated runner. It reads local configuration and contacts existing services.
+
+Read [diagnosis](../RAG_DIAGNOSIS.md) and [proposed next experiments](../RAG_IMPROVEMENT_PLAN.md) before interpreting these numbers.
