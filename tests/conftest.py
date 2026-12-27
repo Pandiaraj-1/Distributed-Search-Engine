@@ -47,7 +47,8 @@ def api(mcp_headers):
         cursor.fetchone.side_effect = [(12,), (20,), ("first", "last")]
         module.es.indices.stats.return_value = {"_all": {"total": {"docs": {"count": 12}}}}
 
-        def search(index, body):
+        def search(index, body=None, **options):
+            body = body or options
             assert index == "web-pages"
             hits = [
                 {"_id": str(i + 1), "_score": 2, "_source": {

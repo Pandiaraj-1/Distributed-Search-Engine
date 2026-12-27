@@ -1,4 +1,6 @@
-# SearchX AI — Phase 1 implementation report
+# SearchX AI — Stabilization reports
+
+## Phase 1 implementation report
 
 Branch `fix/searchx-stabilization`, baseline `2c96530`. Local acceptance **PASS** for B02, B03 and B04. See the [approved scope](STABILIZATION_PLAN.md) for all other open issues. No migration or change to page identity, URL conflict behavior, link schema, search ranking or AI functionality.
 
@@ -72,3 +74,50 @@ env -u SEARCHX_ORIGINS SEARCHX_TEST_POSTGRES=1 python -m pytest -q tests
 ```
 
 [Shared build contexts](docker-compose.yml) supply searchx_db to [the API](search_api/Dockerfile) and [crawler](crawler/Dockerfile). [Test fixtures](tests/conftest.py) and [baseline contracts](tests/test_day1.py) now use the scoped mock cursor. [Phase 1 tests](tests/test_stabilization_db.py) opt into real PostgreSQL in [CI](.github/workflows/ci.yml). No driver or dependency version change was necessary.
+
+## Phase 2 — B01 pagination
+
+Baseline `207971e` on fix/searchx-stabilization. Work is limited to keyword pagination and its tests. No change to analyzer, index mapping, PostgreSQL schema, phase 1 pools, access policy or RAG.
+
+### Root cause and reproduction
+
+The old _ranked_search() advanced by size but fetched twice that many hits, blended scores separately inside overlapping pages, kept the first fragment variant encountered and reported the raw match count. PageRank could promote a document into both windows. At six documents with lexical scores 1 − 0.01 × ordinal, PageRank 0.50 at ordinal 2 and 0.01 elsewhere, the new test failed on the untouched implementation. Ordinals below are fixture labels, independent of positive PostgreSQL IDs.
+
+| Page of two | Before | After |
+| --- | --- | --- |
+| 1 | 2, 0 | 2, 0 |
+| 2 | 2, 3 | 1, 3 |
+| 3 | 4, 5 | 4, 5 |
+
+### Alternatives evaluated
+
+| Design | Correctness | Performance and memory | Scaling, complexity and compatibility |
+| --- | --- | --- | --- |
+| Bounded candidates and application sorting | One order and unique count over a fixed set. No cross-request snapshot. | One search per miss, O(K log K) application time and O(K) hit storage for bounded fields. Transfers up to K hits. | Simple for this corpus. Preserves direct numbered jumps and the current schema. Repeated work on distinct page misses. |
+| Elasticsearch combined scoring | Can rank across the corpus, but sorting alone cannot collapse safe fragment variants or compute their exact count. Need to retain original lexical score and stable numeric IDs. | Moves scoring to shards for every matching record. Smaller responses possible with indexed canonical keys. Exact grouping and deep offsets add memory and CPU. | Scales better for broad matches after redesign. Current url is the full keyword and _id has no separate sortable numeric field. Mapping changes or additional processing would complicate rollout. |
+| search_after with a point in time | Fixes snapshot drift during traversal. Still needs combined sorting and canonical deduplication across batches. | Bounded batch transfers with server-side snapshot retention and client cursor state. Exact unique counts can require full traversal. | Good for sequential deep browsing. Random page jumps require saved cursors or replay, expiry handling and extra requests. More complex for the current stateless API. |
+
+### Selected algorithm and supported window
+
+1. [search_api/main.py](search_api/main.py) search() validates page 1–1,000 and size 1–50. Reject offsets at or beyond 10,000 with 422. Permit a last partial page. readonly_search() retains authenticated first-page access and size 1–10.
+2. _ranked_search() keeps the existing fuzzy title^3/content multi-match and retrieves at most **10,000 lexical candidates** from offset zero. Elasticsearch sorts by descending _score then ascending raw keyword URL. This assumes the current unique stored URLs and positive numeric page IDs from index_all_pages(). The existing index uses three shards, zero replicas and a float page_rank. No content body is requested. Timed-out or failed-shard responses return 503 without caching incomplete totals.
+3. Sort the candidates once by descending four-decimal 0.7 × relevance + 0.3 × PageRank, then ascending numeric document ID. Validate the original URL, strip the fragment and count each safe URL only once. The best-ranked variant supplies its own title, score and internal ID. Emit only the requested slice. Preserve the public fields and expose page_id only in the protected result.
+4. Total is the number of safe unique winners capped by 1,000 × size, the addressable numbered window. With size below ten this limit can reduce the advertised total. The default size reaches all 10,000 candidates. Results beyond the lexical cutoff cannot be promoted by PageRank. Filtering may leave fewer winners. No unbounded refill is attempted.
+5. The public cache uses search-v2 keys with the existing 300-second TTL. Old entries expire naturally. Redis client failures allow the ranked result to be returned. Cache-hit popularity policy remains unchanged. Read-only search bypasses Redis entirely.
+6. [App.tsx](frontend/src/App.tsx) keeps seven visible page buttons and moves the range with the current page. Next now reaches pages beyond seven. No changes to the AI frontend.
+
+**Consistency boundary.** For the same query, size and fixed index, consecutive pages follow one order. Each uncached request evaluates the current index. Inserts, deletions, rank changes and mixed-age cached pages can move boundaries. Restart from page one after refresh and allow existing entries to expire for a consistent comparison. This design cannot freeze a changing index. Per-request allocation and transfer grow with the number and length of the projected fields. Review before moving to substantially larger corpora.
+
+### Test design
+
+[Regression tests](tests/test_stabilization_search.py) group candidate URLs first and select the best tuple per group as an independent reference. Fixtures cover reversed ties, fragment winners, unsafe URLs, empty and out-of-range results, different sizes, the 10,000-hit cutoff, cache isolation, Redis exceptions, partial responses and authorized MCP access with no Redis calls. [Test fixtures](tests/conftest.py) accept named client parameters as well as the legacy autocomplete body. [CI](.github/workflows/ci.yml) enables disposable Elasticsearch. [Browser verification](ci/verify.sh) includes a production-build Playwright test with 82 fixture results across nine pages.
+
+The integration scenario creates a fresh Elasticsearch 8.7.0 container with tmpfs data and a random loopback port. It reproduces the existing three-shard mapping in the empty test index. The reference reads all 137 synthetic lexical hits directly, with 134 safe unique winners. The API runs through FastAPI TestClient with real Elasticsearch and a mock Redis cache. Real Redis is exercised separately by the Compose keyword path. Timing includes local HTTP client and application overhead. It is not a throughput or production latency benchmark.
+
+### Acceptance — PASS locally
+
+- Before editing production code, test_b01_consecutive_pages failed at page two. It passed after global ranking. All 23 isolated B01 API cases passed. The other two B01 checks used real Elasticsearch and Chromium respectively.
+- Project searchx-check-f0468a396086 built the four application images for the keyword stack. Kafka redelivery, PostgreSQL persistence, Redis marker ordering, indexing and the live keyword path passed. Chromium navigated from page seven through nine and confirmed the final two results. All ten Phase 1 regressions ran.
+- **126 passed in 30.46 seconds, zero skipped**. Both real Elasticsearch page sizes (10 and 37) produced the complete reference sequence. All 18 cold pages also matched their cache replay. The read-only top ten matched URLs and numeric IDs.
+- Final cold-request times across those 18 sequential calls ranged from 10.17 to 32.37 ms with a median of approximately 11.74 ms. There was no pre-fix performance benchmark. Hosted CI, sustained load and concurrent index updates were not tested.
+- Reproduce from the repository root with the test environment active and Docker available. Run `SEARCHX_TEST_ELASTIC=1 python -m pytest -q -s tests/test_stabilization_search.py -k real_elasticsearch`. For the full run follow the Phase 1 isolated shell block above with `export SEARCHX_TEST_ELASTIC=1` before Pytest. Supply Playwright Chromium and its shared libraries. The temporary stack is stopped on exit and its volumes are retained.

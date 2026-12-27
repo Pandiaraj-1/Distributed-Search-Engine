@@ -66,14 +66,18 @@ def root():
         }
     }
 
+CANDIDATE_LIMIT = 10_000
+MAX_PAGES = 1_000
+
+
 @app.get("/search")
 def search(
     q: str = Query(..., min_length=1, max_length=512, pattern=r"\S", description="Search query"),
-    page: int = Query(1, ge=1, le=1000, description="Page number"),
+    page: int = Query(1, ge=1, le=MAX_PAGES, description="Page number"),
     size: int = Query(10, ge=1, le=50, description="Results per page")
 ):
 
-    if (page + 1) * size > 10000:
+    if (page - 1) * size >= CANDIDATE_LIMIT:
         raise HTTPException(422, "Page out of range")
     return _ranked_search(q, page, size, read_only=False)
 
@@ -116,64 +120,69 @@ def indexed_document(page_id: int):
 
 
 def _ranked_search(q: str, page: int, size: int, *, read_only: bool) -> dict:
-    cache_key = f"search:{q.lower()}:{page}:{size}"
-    cached_result = None if read_only else r.get(cache_key)
-
-    if cached_result:
-        result = json.loads(cached_result)
-        result["source"] = "cache"
-        return result
+    cache_key = f"search-v2:{q.lower()}:{page}:{size}"
+    if not read_only:
+        try:
+            cached = r.get(cache_key)
+            if cached:
+                result = json.loads(cached)
+                result["source"] = "cache"
+                return result
+        except redis.exceptions.RedisError:
+            log.warning("Keyword cache read unavailable")
 
     try:
         response = es.search(
             index="web-pages",
-            body={
-                "query": {
-                    "multi_match": {
-                        "query": q,
-                        "fields": ["title^3", "content"],
-                        "fuzziness": "AUTO"
-                    }
-                },
-                # from = skip first N results (for pagination)
-                "from": (page - 1) * size,
-                "size": size * 2,  
-                "_source": ["url", "title", "page_rank", "crawled_at"]
-            }
+            query={"multi_match": {
+                "query": q,
+                "fields": ["title^3", "content"],
+                "fuzziness": "AUTO",
+            }},
+            # Full URLs are unique in pages and mapped as keyword. Include
+            # them to stabilize lexical ties at the cross-shard cutoff.
+            size=CANDIDATE_LIMIT,
+            sort=[{"_score": "desc"}, {"url": "asc"}],
+            source_includes=["url", "title", "page_rank", "crawled_at"],
         )
     except Exception:
         log.error("Keyword search failed")
         raise HTTPException(status_code=500, detail="Search engine error")
 
-    hits = response["hits"]["hits"]
-    total = response["hits"]["total"]["value"]
-    results = []
-    seen_urls = set()  
+    if response.get("timed_out") or response.get("_shards", {}).get("failed"):
+        raise HTTPException(503, "Incomplete search results")
 
-    for hit in hits:
-        url = hit["_source"]["url"]
+    def rank(hit: dict) -> tuple[float, int]:
+        relevance = hit["_score"] or 0
+        page_rank = hit["_source"].get("page_rank", 1.0)
+        return -round(0.7 * relevance + 0.3 * page_rank, 4), int(hit["_id"])
+
+    # The first safe occurrence in global score order owns the displayed URL.
+    start = (page - 1) * size
+    seen: set[str] = set()
+    results = []
+    for hit in sorted(response["hits"]["hits"], key=rank):
+        source = hit["_source"]
+        url = source.get("url")
         if not safe_link(url):
             continue
-        url = url.split('#')[0]
-        if url in seen_urls:
+        url = url.partition("#")[0]
+        if url in seen:
             continue
-        seen_urls.add(url)
-
-        tfidf_score = hit["_score"] or 0
-        page_rank = hit["_source"].get("page_rank", 1.0)
-        combined_score = (0.7 * tfidf_score) + (0.3 * page_rank)
-
-        results.append({
-            **({"page_id": int(hit["_id"])} if read_only else {}),
-            "url": url,
-            "title": hit["_source"].get("title", "No Title"),
-            "score": round(combined_score, 4),
-            "tfidf_score": round(tfidf_score, 4),
-            "page_rank": round(page_rank, 4),
-            "crawled_at": hit["_source"].get("crawled_at", "")
-        })
-    results.sort(key=lambda x: x["score"], reverse=True)
-    results = results[:size]
+        seen.add(url)
+        if start < len(seen) <= start + size:
+            negative_score, page_id = rank(hit)
+            results.append({
+                **({"page_id": page_id} if read_only else {}),
+                "url": url,
+                "title": source.get("title", "No Title"),
+                "score": -negative_score,
+                "tfidf_score": round(hit["_score"] or 0, 4),
+                "page_rank": round(source.get("page_rank", 1.0), 4),
+                "crawled_at": source.get("crawled_at", "")
+            })
+    # The existing API accepts at most 1,000 numbered pages.
+    total = min(len(seen), MAX_PAGES * size)
     final_response = {
         "source": "elasticsearch",
         "query": q,
@@ -186,9 +195,11 @@ def _ranked_search(q: str, page: int, size: int, *, read_only: bool) -> dict:
     if read_only:
         return final_response
 
-    r.setex(cache_key, 300, json.dumps(final_response))
-
-    r.zincrby("popular_searches", 1, q.lower())
+    try:
+        r.setex(cache_key, 300, json.dumps(final_response))
+        r.zincrby("popular_searches", 1, q.lower())
+    except redis.exceptions.RedisError:
+        log.warning("Keyword cache or popularity update unavailable")
 
     return final_response
 

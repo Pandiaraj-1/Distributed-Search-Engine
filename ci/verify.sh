@@ -54,7 +54,7 @@ with httpx.Client(timeout=20,trust_env=False) as client:
     print("Authenticated vector retrieval passed")
 PY
 if [[ "${RUN_BROWSER:-1}" == 1 ]]; then
-  python -m pytest -q tests/test_day1.py tests/test_day6.py tests/test_live.py
+  python -m pytest -q tests/test_day1.py tests/test_day6.py tests/test_live.py tests/test_stabilization_search.py::test_browser_beyond_seven
 fi
 docker compose stop qdrant
 python - <<'PY'

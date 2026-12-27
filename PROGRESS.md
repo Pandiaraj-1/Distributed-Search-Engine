@@ -1,6 +1,6 @@
 # SearchX AI progress
 
-**Current stage:** Stabilization Phase 1 passed locally on fix/searchx-stabilization. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
+**Current stage:** Stabilization Phase 2 passed locally on fix/searchx-stabilization. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
 
 Branch at inspection was `feature/searchx-ai`. See [PLAN.md](PLAN.md) for scope and acceptance checks and [AGENTS.md](AGENTS.md) for repository rules.
 
@@ -151,3 +151,12 @@ Local acceptance **PASS**. [Implementation report and commands](BUG_REPORT.md). 
 - First full run had 97 passes and one CORS failure caused by passing the isolated frontend origin into the default-origin test. Kept the container origin intact and unset SEARCHX_ORIGINS only for the test process. No CORS application change.
 - Fresh project searchx-check-8f8826456fdb built frontend, search_api, crawler and indexer. Real Kafka redelivery and Redis marker ordering passed with synthetic HTML. Indexer exited zero. All 101 tests passed in 17.33 seconds with no skips, including Chromium and live keyword search without the AI profile running in that stack. Both temporary Compose stacks stopped. Volumes retained.
 - pip check, Compose validation and git diff --check passed. Hosted CI and prolonged stress testing remain unverified. Other stabilization phases are pending approval.
+
+## Stabilization Phase 2 — B01
+
+**PASS locally.** Baseline 207971e. [Design, evidence and commands](BUG_REPORT.md#phase-2--b01-pagination). The six-document regression failed before implementation with [2, 0], [2, 3], [4, 5]. The fixed order is [2, 0], [1, 3], [4, 5]. Global ranking and URL deduplication precede slicing. The visible seven-button range now moves through the available pages.
+
+- 23 focused API tests passed. A separate three-shard Elasticsearch 8.7.0 test passed. Its initial run identified a deprecated body argument, replaced with named arguments and retested.
+- Isolated Compose project searchx-check-f0468a396086 built frontend, API, crawler and indexer. Kafka redelivery and indexing passed. The complete suite passed 126 tests in 30.46 seconds without skips, including PostgreSQL, all Phase 1 cases, Chromium and live keyword search.
+- Real Elasticsearch returned 134 safe unique winners from 137 synthetic hits at both tested sizes. Median uncached latency was approximately 11.74 ms across 18 sequential local TestClient requests with mocked Redis. No production performance claim.
+- pip check, bash -n ci/verify.sh and git diff --check passed. No mapping migration, RAG edits, user volume access or deployment. The test stack stopped with volumes retained. Hosted CI remains unverified. Phase 3 is pending approval.

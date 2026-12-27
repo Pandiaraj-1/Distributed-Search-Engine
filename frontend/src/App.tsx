@@ -180,7 +180,9 @@ export default function App() {
   const goHome = () => { pending.current?.abort(); completion.current?.abort(); setWebError(false); setSearched(false); setQuery(""); setResults([]); setSuggestions([]); };
 
   const QUICK = ["Python", "Machine learning", "Artificial intelligence", "Database", "Algorithm"];
-  const PAGES = Math.min(7, Math.ceil(total / 10));
+  const totalPages = Math.ceil(total / 10);
+  const visiblePages = Math.min(7, totalPages);
+  const firstPage = Math.max(1, Math.min(currentPage - 3, totalPages - visiblePages + 1));
 
   /* ─────────────── HOME PAGE ─────────────── */
   if (!searched || ai) return (
@@ -424,13 +426,13 @@ export default function App() {
                     ‹ Previous
                   </button>
                 )}
-                {Array.from({ length: PAGES }, (_,i) => i+1).map(p => (
+                {Array.from({ length: visiblePages }, (_,i) => firstPage+i).map(p => (
                   <button key={p} onClick={() => handleSearch(query, p)}
                     style={{ width:36, height:36, border:"none", color: currentPage===p ? "#fff" : "#1a73e8", background: currentPage===p ? "#1a73e8" : "transparent" as any, borderRadius:"50%", fontSize:13, cursor:"pointer", fontWeight: currentPage===p ? 700 : 400 }}>
                     {p}
                   </button>
                 ))}
-                {currentPage < PAGES && (
+                {currentPage < totalPages && (
                   <button onClick={() => handleSearch(query, currentPage+1)}
                     style={{ padding:"8px 14px", border:"none", background:"none", color:"#1a73e8", fontSize:13, cursor:"pointer", borderRadius:4 }}>
                     Next ›

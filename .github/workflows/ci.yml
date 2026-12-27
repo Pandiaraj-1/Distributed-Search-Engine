@@ -25,7 +25,7 @@ jobs:
           python -m pip install -r tests/requirements.txt
           python -m pip check
       - name: Unit, API and MCP integration tests
-        run: SEARCHX_TEST_POSTGRES=1 python -m pytest -q tests
+        run: SEARCHX_TEST_POSTGRES=1 SEARCHX_TEST_ELASTIC=1 python -m pytest -q tests
       - name: Install Chromium for browser tests
         run: python -m playwright install --with-deps chromium --only-shell
       - name: Build images, verify isolated Compose, run browser tests and rehearse rollback
