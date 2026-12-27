@@ -8,7 +8,7 @@ SearchX combines keyword search with optional semantic retrieval and cited answe
 
 - **Default** — React and TypeScript served by Nginx on localhost port 3000. Nginx proxies keyword requests under /api to FastAPI on port 8000. The API uses PostgreSQL 14, Elasticsearch 8.7.0 and Redis.
 - **batch** — ZooKeeper and Kafka carry crawl jobs. The crawler saves pages and links to PostgreSQL. After a successful crawl the indexer computes PageRank and upserts web-pages in Elasticsearch using pages.id as the document ID. Redis caches keyword results for five minutes.
-- **ai** — A read-only PostgreSQL export feeds FastEmbed and Qdrant 1.13.6. The browser calls the agent on localhost port 8001. LangChain asks the configured provider for an answer using retrieved passages. The service validates citations and can abstain.
+- **ai** — A read-only PostgreSQL export feeds FastEmbed and Qdrant 1.13.6. The browser posts to /api/ai/ask on its own origin. Nginx resolves the optional agent on a trusted Docker network. LangChain asks the configured provider for an answer using retrieved passages. The service validates citations and can abstain.
 - **Local tooling** — A LangGraph client calls an MCP subprocess over stdio. It uses existing HTTP APIs and runs separately from the browser answer path.
 
 ## Install on a fresh machine
@@ -32,7 +32,21 @@ docker compose up -d --build --wait frontend
 docker compose ps
 ```
 
-Open http://localhost:3000. Readiness verifies dependencies. A fresh installation still needs data. Review seeds and crawl permissions before running the networked batch below. Skip it for populated indexes. For a synthetic local test use the CI script instead.
+Open http://localhost:3000. Set SEARCHX_WEB_PORT and SEARCHX_API_PORT for other loopback ports. Set SEARCHX_ORIGINS to the exact browser origins including scheme and non-default port. The examples assume the defaults.
+
+### Service health
+
+```bash
+curl -fsS http://localhost:8000/health/live
+curl -i http://localhost:3000/api/health/ready
+```
+
+- GET / still returns the original discovery payload. GET /health/live returns 200 alive without contacting storage. These indicate process responsiveness.
+- GET /health/ready reports status plus postgresql, elasticsearch and redis booleans. An unavailable PostgreSQL session or red/unreachable Elasticsearch returns 503 unavailable. PostgreSQL is required for stats and MCP document lookup. Elasticsearch is required for uncached keyword retrieval. Empty, reachable storage is acceptable. Readiness cannot guarantee that pages, tables or a populated index exist.
+- Redis loss alone returns 200 degraded. Search bypasses unavailable cache and analytics. Stats may fail and crawls require Redis. A healthy cached search can also succeed during an Elasticsearch outage. Readiness describes the API as a whole.
+- Compose checks the API directly and through Nginx. Health changes do not restart the API. A 2-second shared probe deadline fits inside the 3-second HTTP check and 4-second container budget. Agent, Qdrant, Kafka and batch jobs are independent. The agent keeps its separate authenticated /ai/health check.
+
+A fresh installation still needs data. Review seeds and crawl permissions before running the networked batch below. Skip it for populated indexes. For a synthetic local test use the CI script instead.
 
 ```bash
 docker compose --profile batch up -d --build indexer
@@ -50,13 +64,17 @@ Check that crawler and indexer both exited successfully. Upserts retain stale ID
 See [.env.example](.env.example) and the [agent guide](agent_service/README.md). Retrieval needs no generation provider. For local answers set LLM_PROVIDER=ollama, LLM_MODEL to an installed model and LLM_BASE_URL to a container-reachable endpoint such as http://host.docker.internal:11434 in .env. Keep provider credentials server-side. Adjust RAG_TIMEOUT_SECONDS and RAG_MIN_SCORE for your model and corpus. Recreate only the agent after configuration changes.
 
 ```bash
-docker compose -p searchx-day1 --profile ai up -d --build --wait agent_service
+# Default for an existing separate AI project. Start the web project first.
+export SEARCHX_AGENT_NETWORK="$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["networks"]["agent_http"]["name"])')"
+docker compose -p searchx-day1 -f docker-compose.yml -f docker-compose.agent-network.yml --profile ai up -d --build --wait agent_service
 bash agent_service/ingest.sh --dry-run
 bash agent_service/ingest.sh
 bash agent_service/ingest.sh --dry-run
 ```
 
-Keep the same AI project for subsequent runs. Set AI_PROJECT for another project. The exporter reads pages.content, splits text into overlapping chunks and stores embeddings with URL, title and page/chunk identifiers. The second preview should show no changes for an unchanged corpus.
+The [split-project overlay](docker-compose.agent-network.yml) joins the agent to the web project's agent_http network. Use that overlay for all subsequent agent up commands. Only connect trusted services. Do not run two agents on this network. The network must exist first. Keep Qdrant on its private project network. For a new single-project installation use `docker compose --profile ai up -d --build --wait agent_service` instead and set AI_PROJECT to the web Compose project name before ingestion. Never switch project names on a populated installation just to change routing.
+
+AGENT_PORT controls direct CLI and MCP access. The production UI uses the same browser origin regardless of AGENT_PORT. See [routing and local development](frontend/README.md). Keep the same AI project for subsequent runs. Set AI_PROJECT for another project. The exporter reads pages.content, splits text into overlapping chunks and stores embeddings with URL, title and page/chunk identifiers. The second preview should show no changes for an unchanged corpus.
 
 Select AI Search and enter SEARCHX_AI_TOKEN from your private environment. For CLI use with the generated unquoted tokens, pass the header through stdin.
 

@@ -10,7 +10,7 @@ export SEARCHX_PREFIX="$COMPOSE_PROJECT_NAME" AI_PROJECT="$COMPOSE_PROJECT_NAME"
 export SEARCHX_API_PORT=18000 SEARCHX_WEB_PORT=13000 AGENT_PORT=18001
 export SEARCHX_FRONTEND=http://localhost:13000 SEARCHX_LIVE=http://localhost:13000
 export SEARCHX_MCP_TOOLS=get_document
-export SEARCHX_ORIGINS="$SEARCHX_FRONTEND"
+export SEARCHX_ORIGINS="$SEARCHX_FRONTEND,http://searchx.test:13000"
 unset LLM_PROVIDER LLM_BASE_URL LLM_API_KEY LLM_MODEL QDRANT_URL
 for key in POSTGRES_PASSWORD SEARCHX_AI_TOKEN SEARCHX_MCP_TOKEN; do
   printf -v "$key" '%s' "$(python -c 'import secrets; print(secrets.token_urlsafe(36))')"
@@ -26,6 +26,7 @@ cleanup() {
 }
 trap cleanup EXIT
 docker compose up -d --wait --wait-timeout 180 frontend kafka
+python ci/verify_deployment.py health
 timeout 180 docker compose up -d indexer
 timeout 120 docker wait "$SEARCHX_PREFIX-indexer" | grep -x 0
 docker compose logs --tail 3 crawler indexer
@@ -82,7 +83,8 @@ if marker in logs or "GET /api/search?" in logs:
     raise AssertionError("Synthetic request leaked to application or proxy logs")
 print("Live proxy privacy, two clients, logs and six increments passed")
 PRIVACY
-docker compose up -d --wait --wait-timeout 120 agent_service
+if [[ "${RUN_BROWSER:-1}" == 1 ]]; then python ci/verify_deployment.py absent; fi
+docker compose up -d --wait --wait-timeout 120 model_fixture agent_service
 bash agent_service/ingest.sh
 bash agent_service/ingest.sh | grep '"unchanged": 1'
 python - <<'PY'
@@ -96,6 +98,7 @@ with httpx.Client(timeout=20,trust_env=False) as client:
     print("Authenticated vector retrieval passed")
 PY
 if [[ "${RUN_BROWSER:-1}" == 1 ]]; then
+  python ci/verify_deployment.py enabled
   env -u SEARCHX_ORIGINS SEARCHX_TEST_POSTGRES=1 SEARCHX_TEST_ELASTIC=1 SEARCHX_TEST_REDIS=1 python -m pytest -q tests
 fi
 docker compose stop qdrant
@@ -108,9 +111,11 @@ PY
 docker compose stop agent_service
 probe
 if [[ "${RUN_BROWSER:-1}" == 1 ]]; then
+  python ci/verify_deployment.py stopped
   python -m pytest -q tests/test_live.py
 fi
 docker compose up -d --wait --wait-timeout 120 agent_service
 bash agent_service/ingest.sh --dry-run | grep '"unchanged": 1'
+if [[ "${RUN_BROWSER:-1}" == 1 ]]; then python ci/verify_deployment.py restored; fi
 echo "Rollback and restoration passed"
 bash ci/verify_freshness.sh

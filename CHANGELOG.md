@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Phase 5 — B08 and B09
+
+- Routed AI questions through the browser origin with optional Docker DNS discovery and a local development proxy. Deploy the new network definition with the frontend. Separate AI projects need the shared network overlay described in README.md.
+- Added keyword API liveness and bounded readiness checks. Compose now detects storage failures through the API and frontend. Redis outages allow degraded keyword service. The root discovery contract is unchanged.
+
 ### Documentation
 
 - Added the [stabilization plan](STABILIZATION_PLAN.md) for B01–B10, migration safeguards, RAG diagnostics and release gates.

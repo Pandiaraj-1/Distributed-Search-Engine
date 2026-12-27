@@ -62,4 +62,5 @@ def api(mcp_headers):
         with TestClient(module.app, headers=mcp_headers) as client:
             client.legacy = module
             client.db_cursor = cursor
+            client.cursor_context = connect.return_value.cursor.return_value
             yield client

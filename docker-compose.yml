@@ -100,15 +100,16 @@ services:
       - SEARCHX_ORIGINS=${SEARCHX_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       - ELASTIC_HOST=http://elasticsearch:9200
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
       interval: 5s
       timeout: 4s
-      retries: 12
+      retries: 3
+      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_healthy
+        condition: service_started
       elasticsearch:
         condition: service_healthy
 
@@ -155,6 +156,7 @@ services:
 
   frontend:
     build: ./frontend
+    networks: [default, agent_http]
     container_name: ${SEARCHX_PREFIX:-searchx}-frontend
     ports:
       - "127.0.0.1:${SEARCHX_WEB_PORT:-3000}:80"
@@ -162,10 +164,11 @@ services:
       search_api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/api/ | grep -q running"]
+      test: ["CMD-SHELL", "wget -T 3 -qO- http://127.0.0.1/api/health/ready >/dev/null"]
       interval: 5s
       timeout: 4s
-      retries: 12
+      retries: 3
+      start_period: 10s
 
   qdrant:
     image: qdrant/qdrant:v1.13.6
@@ -192,7 +195,10 @@ services:
       additional_contexts:
         security: ./searchx_security
     profiles: [ai]
-    networks: [ai_private, agent_http]
+    networks:
+      ai_private: {}
+      agent_http:
+        aliases: [searchx-agent.invalid]
     depends_on:
       qdrant:
         condition: service_healthy

@@ -1,6 +1,10 @@
-from fastapi import BackgroundTasks, FastAPI, Query, HTTPException
+import asyncio
+from collections.abc import Callable
+from typing import Literal
+
+from fastapi import Response, BackgroundTasks, FastAPI, Query, HTTPException
 from searchx_security import install
-from pydantic import HttpUrl, ValidationError
+from pydantic import BaseModel, HttpUrl, ValidationError
 from elasticsearch import Elasticsearch, NotFoundError
 import redis
 from contextlib import asynccontextmanager
@@ -70,6 +74,58 @@ def root():
             "docs": "/docs"  
         }
     }
+
+
+class Readiness(BaseModel):
+    status: Literal["ready", "degraded", "unavailable"]
+    postgresql: bool
+    elasticsearch: bool
+    redis: bool
+
+
+@app.get("/health/live")
+async def live() -> dict[str, str]:
+    return {"status": "alive"}
+
+
+def postgres_ready() -> bool:
+    with db.transaction() as cur:
+        cur.execute("SELECT 1")
+        return cur.fetchone() == (1,)
+
+
+def elastic_ready() -> bool:
+    result = es.options(request_timeout=1, max_retries=0).cluster.health(local=True, timeout="1s")
+    return not result.get("timed_out") and result.get("status") in ("green", "yellow")
+
+
+PROBE_TIMEOUT = 2.0
+# Accessed on the ASGI loop only. A slow DNS/native call may outlive the response.
+# Share each outstanding probe instead of queueing threads on every retry.
+_probes: dict[str, asyncio.Task[bool]] = {}
+
+
+def probe(check: Callable[[], bool]) -> bool:
+    try:
+        return bool(check())
+    except Exception:
+        return False
+
+
+@app.get("/health/ready")
+async def ready(response: Response) -> Readiness:
+    checks = {"postgresql": postgres_ready, "elasticsearch": elastic_ready, "redis": r.ping}
+    for name, check in checks.items():
+        if name not in _probes or _probes[name].done():
+            _probes[name] = asyncio.create_task(asyncio.to_thread(probe, check))
+    current = _probes.copy()
+    done, _ = await asyncio.wait(current.values(), timeout=PROBE_TIMEOUT)
+    flags = {name: task in done and task.result() for name, task in current.items()}
+    if not flags["postgresql"] or not flags["elasticsearch"]:
+        response.status_code = 503
+        return Readiness(status="unavailable", **flags)
+    return Readiness(status="ready" if flags["redis"] else "degraded", **flags)
+
 
 CANDIDATE_LIMIT = 10_000
 MAX_PAGES = 1_000

@@ -180,3 +180,43 @@ Baseline e9d1feb. [Privacy policy, test evidence and operator runbook](BUG_REPOR
 - On searchx-check-42d6fc4e762e, a live proxy probe with AI stopped verified two misses plus four hits gave six Redis increments, two-client history isolation, sanitized validation errors and no synthetic marker in the sampled frontend and API logs. The complete suite passed 147 tests in 54.36s with zero skips, including Playwright and all prior phases.
 - Reproduction used /tmp/searchx-review/bin/activate with LD_LIBRARY_PATH=$VIRTUAL_ENV/libs/usr/lib/x86_64-linux-gnu, PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 and bash ci/verify.sh. The script enabled SEARCHX_TEST_REDIS=1 alongside the existing PostgreSQL, Elasticsearch and browser targets.
 - Local acceptance PASS. The AI-disabled live Chromium rerun passed in 1.04s. Docker verification exited zero including Kafka replay, restoration, MCP and vector freshness. No user data cleanup or migration performed. Hosted CI remains unverified. Phase 5 is pending approval.
+
+## Phase 5 — B08 and B09 — PASS
+
+At 3841c31 all four new reproductions failed in 1.59 s. The production browser used its own loopback port 8001 even with AGENT_PORT=18001. The original root health probe stayed green during simulated storage loss. After implementation all four passed and the expanded focused suite passed 9 tests in 1.61 s.
+
+### Routing and authorization
+
+AiSearch uses same-origin POST /api/ai/ask. Nginx resolves searchx-agent.invalid:8001 on demand with a two-second DNS cache. Only this exact path forwards the AI bearer. The development proxy accepts only a numeric trusted loopback port. A separate Compose project must join the web project's trusted agent_http network using docker-compose.agent-network.yml. See frontend/README.md for timeout settings and README.md for installation.
+
+In disposable project searchx-check-48878a9c24e6 Chromium used searchx.test:13000 mapped locally, with the agent published at 18001. Without AI, and again after stopping it, AI returned 503 and Web Search worked. Both enabled and restored runs reached the real agent via Nginx and produced a validated Python citation using Qdrant and a synthetic Ollama provider. The provider checked that no user Authorization header arrived. Missing bearer returned 401, wrong role 403, destination query 400, unknown AI path 404 and disallowed origin 403. Sampled logs passed the synthetic credential check.
+
+The independent split-project run on ports 23000/28000/28001 rejected missing network configuration. It passed the keyword check, anonymous 401 and authenticated request validation 422. The Node harness passed default 8001, alternate 18001 and invalid destination checks.
+
+### Dependency transitions
+
+GET /health/live returned 200 during outages. GET /health/ready returned status and three dependency booleans. The API and Nginx Compose probes use readiness every five seconds with three retries, ten seconds of startup grace and a four-second container timeout. PostgreSQL supports document lookup and stats. Elasticsearch supports uncached search. Redis cache and analytics are optional. AI, Kafka and batch jobs are outside this check.
+
+| Disposable condition | HTTP and status | Observed elapsed | Restored 200 |
+|---|---|---:|---:|
+| Empty storage | 200 ready | 6 ms | — |
+| PostgreSQL stopped | 503 unavailable | 13 ms | 3 ms |
+| Elasticsearch stopped | 503 unavailable | 2003 ms | 3 ms |
+| Redis stopped | 200 degraded | 2003 ms | 5 ms |
+
+These are individual samples. Required failures changed Compose health and recovery needed no API restart. No idle PostgreSQL transactions remained at inspection. The Phase 1 transaction context releases SELECT 1 checkouts. Concurrent checks share one pending task per dependency per process and wait up to two seconds. A slow native call can finish later. Cluster health and connectivity do not verify schema, index contents or every endpoint.
+
+### Verification
+
+The isolated runner exited zero. Full pytest including integrations and Playwright passed 156 tests in 66.33 s with zero skipped. The separate AI-disabled live rerun passed one test in 1.20 s. Counts overlap. Earlier privacy, pagination, Kafka replay and freshness checks passed. Compose configuration, shell syntax and pip check passed.
+
+From the repository root with the project test environment active, Chromium installed and Docker available, run
+
+~~~bash
+docker compose --profile ai --profile batch config -q
+bash ci/verify.sh
+bash ci/verify_split.sh
+docker run --rm --network none -v "$PWD/frontend/src/setupProxy.js:/frontend/src/setupProxy.js:ro" -v "$PWD/ci/verify_dev_proxy.js:/ci/verify_dev_proxy.js:ro" node:18-alpine node /ci/verify_dev_proxy.js
+~~~
+
+The runners create isolated projects and stop them without deleting volumes. Hosted CI, sustained load, a complete npm start session and public TLS termination were not exercised. Use HTTPS for remote access, configure exact origins and restrict the shared Docker network to trusted services. Internal HTTP relies on network trust. No Phase 5 release blocker observed in the tested setup.

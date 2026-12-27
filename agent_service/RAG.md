@@ -2,7 +2,7 @@
 
 **Authentication required.** Define the Bash function `ai_header` from [SECURITY.md](../SECURITY.md) in this shell before running the examples. The AI token is separate from provider credentials.
 
-The isolated agent accepts `POST /api/ai/ask` on port 8001. Send requests directly to the agent. The legacy Nginx /api/ proxy still points at the keyword API. Keyword search on port 8000 has no dependency on LangChain, Qdrant or an LLM. No frontend change is required.
+The isolated agent accepts `POST /api/ai/ask` on port 8001. CLI clients can use the direct loopback agent port. Browser clients use the same-origin Nginx /api/ai/ask route. Keyword search on port 8000 has no dependency on LangChain, Qdrant or an LLM.
 
 ## Enable generation
 
@@ -33,7 +33,8 @@ Choose a model available to your account that supports JSON mode and max_complet
 From the repository root, apply configuration only to the optional services:
 
 ```bash
-docker compose -p searchx-day1 --profile ai up -d --build --wait agent_service
+# When using the separate agent with the web UI, first set SEARCHX_AGENT_NETWORK as in the root README.
+docker compose -p searchx-day1 -f docker-compose.yml -f docker-compose.agent-network.yml --profile ai up -d --build --wait agent_service
 ai_header | curl -fsS -H @- http://127.0.0.1:8001/ai/health
 ai_header | curl -sS -H @- http://127.0.0.1:8001/api/ai/ask \
   -H 'Content-Type: application/json' \

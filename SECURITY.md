@@ -6,14 +6,20 @@ Use this deployment with approved public documents on a trusted development mach
 
 | Boundary | Required permission |
 | --- | --- |
-| GET /, /search, /autocomplete, /stats on 8000 | Public keyword service, independently usable without an agent |
+| GET /, /health/live, /health/ready, /search, /autocomplete, /stats on 8000 | Public keyword service, independently usable without an agent |
 | GET /readonly/search, /readonly/documents/{page_id}, /readonly/stats | MCP service token |
-| GET /ai/health and POST /api/ai/ask on 8001 | AI user token |
+| GET /ai/health and POST /api/ai/ask on 8001, same-origin POST /api/ai/ask via Nginx | AI user token |
 | POST /ai/semantic-search on 8001 | AI user or MCP service token |
 | Agent docs and OpenAPI schema | Public metadata on loopback |
 | MCP stdio | Trusted process launcher, service credential and explicit server tool grants |
 
 The shared [HTTP boundary](searchx_security/__init__.py) runs before model and database work. It rejects missing, short, duplicate and invalid authorization headers. HTTP errors use a stable code and a new request ID, for example `{"error":{"code":"unauthorized","request_id":"..."}}`. Use the X-Request-ID response header to correlate logs. Health can also report its existing typed dependency status. CORS allows the configured exact origins, defaulting to localhost and 127.0.0.1 on port 3000. CORS is a browser policy, not authentication.
+
+### Proxy trust boundary
+
+Use a trusted HTTPS terminator for remote access. Preserve the original Origin and the fixed /api/ai/ask path. Set SEARCHX_ORIGINS on both services to exact external origins, including scheme and port. Never reflect arbitrary origins. Keep direct service ports loopback-only. Disable query-string and authorization logging at every external hop. Nginx access logging stays off. See [routing](frontend/README.md) for header handling and limits.
+
+The Docker network and aliases are a trust boundary. Only attach trusted containers to the frontend networks. A party with Docker control can redirect traffic. Internal HTTP has no independent TLS identity. The agent destination cannot be supplied through a URL, query parameter, forwarded header or document. Unknown AI paths are rejected. The generic keyword proxy strips Authorization except on protected /api/readonly/ routes. The API and agent retain separate authorization checks. Keep local development loopback ports reserved for the intended services.
 
 ## Configure once
 
@@ -44,7 +50,8 @@ For existing populated services, build with Compose so the two Dockerfiles recei
 ```bash
 docker compose --profile ai config -q
 docker compose up -d --build --no-deps search_api frontend
-docker compose -p searchx-day1 --profile ai up -d --build --wait agent_service
+# When using the separate agent with the web UI, first set SEARCHX_AGENT_NETWORK as in the root README.
+docker compose -p searchx-day1 -f docker-compose.yml -f docker-compose.agent-network.yml --profile ai up -d --build --wait agent_service
 ```
 
 Use the same AI project name as the populated vector volume. The following helper passes a generated single-line token through stdin so the token does not appear in curl's command line. Use it only with the local agent.

@@ -112,7 +112,7 @@ export default function AiSearch({ token, setToken }: { token: string; setToken:
     setShowToken(false);
     const start = performance.now();
     try {
-      const response = await axios.post<unknown>("http://127.0.0.1:8001/api/ai/ask",
+      const response = await axios.post<unknown>("/api/ai/ask",
         { question: question.trim(), top_k: 2 },
         { signal: controller.signal, timeout: 130000, headers: { Authorization: "Bearer " + token.trim() } });
       if (!controller.signal.aborted) {
