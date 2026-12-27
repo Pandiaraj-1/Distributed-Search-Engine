@@ -78,3 +78,7 @@ python -m pytest -q tests/test_day3.py
 ```
 
 The tests mock retrieval and generation or intercept provider HTTP calls. They require no model credentials or live vector database. The full browser and live keyword regression commands are in [PROGRESS.md](../PROGRESS.md).
+
+## Phase 6B.2 — compound questions
+
+The [coverage module](app/rag/coverage.py) identifies English question parts and checks for distinguishing subjects and requested attributes in verified sentences. The pipeline can perform one local repair using only complete sentences from already selected passages. It never calls the provider again or changes authentication, evidence thresholds or the response schema. A repair must pass all grounding checks again. The same RAG_TIMEOUT_SECONDS deadline covers the operation. Recovery audit events report only fixed reasons, success, elapsed milliseconds and zero added tokens. A diagnostic rejection may precede a successful recovery. Treat completeness as a best-effort guard.

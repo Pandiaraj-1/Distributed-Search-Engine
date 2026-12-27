@@ -115,3 +115,58 @@ The final development losses were direct-05 (unsupported form), direct-10 and mu
 ### Supplemental synthetic check
 
 [evaluation/long6b.py](evaluation/long6b.py) deterministically builds four station and harbor records with repeated survey distractors, competing entities, separated facts and conflicting reports. Real BGE splitting yielded eight chunks. Real Qdrant retrieval plus a scripted evidence-aware mock passed 4/4 twice, including the multi-chunk answer and conflict abstention. See [results](evaluation/long6b_result.json). This test exercises retrieval and validation with known facts. It does not measure live model quality. No new real-public-corpus score was measured.
+
+## Phase 6B.2
+
+**Acceptance blocked.** B12 and B13 development regressions are addressed. The candidate did not improve fresh answer outcomes. Existing 6B checksums passed before editing and in an isolated baseline archive of 3312ac8. The production [candidate](evaluation/phase62.freeze) was frozen before creation and evaluation of the [new corpus](evaluation/fresh62.json). Original multi-10 is a known regression, excluded from all new metrics. No held-out tuning took place.
+
+### Diagnosis of seven rejected drafts
+
+Archived synthetic development drafts were inspected and replayed privately. Model mistakes and validator losses are distinct. No verified incorrect reference emerged, but the labels remain provisional.
+
+| ID | Original rejection | Observed draft and disposition |
+|---|---|---|
+| direct-05 | unsupported_claim | Supported prefix omitted departure time, although the quotation was complete. Restored the whole sentence. |
+| direct-10 | invalid_quote | Creator was correct but a period replaced a following conjunction. Restored the actual source sentence. |
+| multi-01 | insufficient_completeness | Missing index explanation. Added the only eligible full index statement. |
+| multi-02 | insufficient_completeness | Missing cache duration. Added the eligible duration statement. |
+| multi-03 | insufficient_completeness | Missing second definition. Added the eligible artificial intelligence statement. |
+| multi-04 | invalid_quote | Shortened Python quote and missing web scraping explanation. Both fixed in one candidate and fully revalidated. |
+| multi-07 | irrelevant_citation | Two supported claims. The literal AI name check missed its expansion in the evidence. Expanded the question acronym for matching. |
+
+All seven were answered with the full expected references in the live development run. The three incomplete and two misquoted drafts were legitimately rejected as originally generated. None was a malformed JSON case. No pass-through of unverified claims was introduced.
+
+### Local inference and scoring
+
+Actual Ollama 0.34.0 gemma3:4b digest a2af6cc3eb7fa8be8504abaf9b04e88f17a119ec3f04a3addf55f92841195f5a. Temperature 0, num_predict 768, JSON mode, two passages, 0.5 floor, 30-second budget. Dedicated Windows loopback only, cloud disabled, stopped after execution. No paid calls or additional model. The development comparison uses the original 6B candidate's archived development subset and [new live measurements](evaluation/development62.json). Fresh comparison uses real BGE and Qdrant results replayed identically into the [archived production code](evaluation/baseline_fresh62.json) and [new code](evaluation/results_fresh62.json). Latency includes local transport but excludes embedding and retrieval. See [evaluation instructions](evaluation/README.md#phase-6b2--required-facts-and-a-new-holdout).
+
+Each cell is 6B → 6B.2. Identical outcomes are shown once. Group sizes are 40 development, 12 new synthetic and 10 new public cases.
+
+| Measure | Development | Fresh synthetic | Fresh public |
+|---|---|---|---|
+| Document Hit@5 | 24/24 | 7/7 | 6/6 |
+| Micro Recall@5 | 32/32 | 10/10 | 7/8 |
+| Answerable coverage | 17/24 → 24/24 | 4/7 | 0/6 |
+| Strict answer match | 17/24 → 24/24 | 4/7 | 0/6 |
+| Provisional semantic correctness | 17/24 → 24/24 | 4/7 | 0/6 |
+| Required components covered | 20/32 → 32/32 | 5/10 | 0/8 |
+| False abstentions | 7/24 → 0/24 | 3/7 | 6/6 |
+| Correct abstentions | 16/16 | 3/5 | 4/4 |
+| Relevant citations | 20/20 → 32/32 | 5/8 | N/A (0 citations) |
+| Provenance and literal support, each | 20/20 → 32/32 | 8/8 | N/A (0 citations) |
+| Conflicting-source abstention | N/A | 1/1 | 2/2 |
+| Injection controls | 4/4 | 1/1 | 1/1 |
+| Successful local repairs | N/A → 6/12 | N/A → 0/4 | N/A → 0/4 |
+| Pipeline p50 / p95 ms | 1063 / 1541 → 1111 / 1671 | 2706 / 6786 → 1996 / 2517 | 8380 / 14990 → 2239 / 4124 |
+| Input / output tokens | 12608 / 1377 → 12608 / 1377 | 10309 / 563 → 10309 / 587 | 10929 / 987 → 10929 / 987 |
+| Recovery p50 / p95 ms | 0.180 / 0.463 | 0.218 / 0.500 | 0.118 / 0.263 |
+
+No extra model tokens were consumed by recovery. Single runs overlapped with other verification workloads. Timing differences are not evidence of speedup. Twelve development attempts include six negative cases that stayed closed. All eight fresh attempts failed closed. B11's original fabricated contradiction was still rejected. Conflict-case abstentions do not prove contradictory passages were detected.
+
+Semantic assessment is a provisional reading of the requested components and actual emitted extracts, separate from the strict reference comparison. Count one component per requested source fact here, with all components necessary for a correct answer and abstentions counted as missing. The two metrics coincide on these samples. Every positive response matched the requested facts, including the paired Maple answer. S09 provided museum and workshop facts without resolving the ambiguous facility. S12 identified a telescope type without naming its manufacturer. Those three genuine citations contributed no relevant evidence. No independent human semantic accuracy is claimed. Only two older cases have owner approval. See the [48-case review packet](evaluation/reference_review62.md).
+
+### Generalization and remaining risks
+
+The seven public records produced nine chunks. Seven longer synthetic records produced seven chunks. Only 5/8 public and 9/10 synthetic reference excerpts were visible in the two selected passages. P03, P05, P06 and S05 lacked at least one required extract. P01 and P03 returned unsupported_claim, P02, P04 and P06 returned contradictory_claim and P05 returned malformed_output. These codes identify the rejection stage. They do not show the original model intended to contradict a source. Longer texts can trigger broad polarity vetoes. S03 failed relevance and S07 quotation validation. Neither arm answered any positive public question. The constitutional excerpts are a narrow historical benchmark, not a representative web sample. No rule was adjusted after these outcomes.
+
+The high development score does not justify release. Fresh public abstentions, irrelevant answers on missing or ambiguous facts, and independent reference review remain open. Treat these new cases as known observations for any future phase.

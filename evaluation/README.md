@@ -124,3 +124,37 @@ python -m pytest -q tests/test_grounding.py tests/test_phase6_evaluation.py
 Use --replay followed by a private output path for same-prompt offline replay only. Replays check prompt hashes and report zero new token usage. Use the unchanged archive for historical mock behavior. The long fixture uses a scripted provider and a new network-disabled Docker namespace. Do not pool it with live results.
 
 Scoring checks full reference text and exact citations, distinct expected document sets and output count. A strict miss can still express a supported paraphrase. Exact-copy support counts emitted quotes identical to the cited answer text with verified provenance. Relevant citations match expected page IDs in this one-sentence corpus. Recall is micro-averaged over required document IDs. For independent review inspect positive claims, requested subquestions and negative labels separately. All new cases beyond the two approved Day 6 cases require human sign-off.
+
+## Phase 6B.2 — required facts and a new holdout
+
+The accepted Phase 6B code is commit 3312ac8. Verify phase6b.freeze inside that archive. The current candidate uses phase62.freeze. The [48-case worksheet](reference_review62.md) remains pending human review. The known multi-10 case belongs only to regression. No historical dataset or score was replaced.
+
+The [fresh set](fresh62.json) was assembled after the production freeze and sealed before generation. Seven synthetic documents contain invented facility records, distractor log entries, and conflicting ferry capacities. Seven public documents contain normalized paragraphs of historical US constitutional text from the National Archives [Constitution transcript](https://www.archives.gov/founding-docs/constitution-transcript) and [amendments](https://www.archives.gov/founding-docs/amendments-11-27). The Senate selection and meeting date questions deliberately ask for a single statement spanning versions with different language. No legal advice is being evaluated. This is a narrow historical domain. Reference labels are provisional.
+
+Each corpus uses a new collection on the same temporary network-disabled Qdrant instance. The retrieval adapter obtains separate real top-five and top-two responses. The Windows loopback adapter then replays the actual two Match payloads to both production pipelines. An independent keyword service is not involved. Latency includes local HTTP bridging and validation and excludes embedding and retrieval. Local Ollama setup is as above. Use the pinned Gemma digest and an activated WSL test environment.
+
+~~~bash
+set -eu
+umask 077
+D=$(mktemp -d)
+sha256sum -c evaluation/phase62.freeze
+sha256sum -c evaluation/fresh62.freeze
+python -m pytest -q tests/test_completeness.py tests/test_grounding.py
+python -m evaluation.run62 development > "$D/development.json"
+bash evaluation/phase6.sh --fresh > "$D/retrieval.json"
+python -m evaluation.run62 fresh < "$D/retrieval.json" > "$D/candidate.json"
+mkdir "$D/base"
+git archive 3312ac8 | tar -x -C "$D/base"
+cp evaluation/{live6b.py,run62.py,fresh62.json} "$D/base/evaluation/"
+(
+  cd "$D/base"
+  sha256sum -c evaluation/phase6b.freeze
+  cp evaluation/phase6b.freeze evaluation/phase62.freeze
+  sed -i 's/patch.object(rag, "recovery_event", record)/patch.object(rag, "recovery_event", record, create=True)/' evaluation/run62.py
+  python -m evaluation.run62 fresh < "$D/retrieval.json" > "$D/baseline.json"
+)
+~~~
+
+The archive-only adapter edit observes the absence of the new event without changing any old production module. Do not use results for tuning this candidate. For future experiments use new independent questions.
+
+Metrics in development62.json, results_fresh62.json and baseline_fresh62.json use counts over eligible cases and median / nearest-rank p95 milliseconds. Strict match requires exactly the reference extracts and document set. Reference-fact coverage credits requested components supported by the emitted extracts, including partial credit for complete components of compound requests. Semantic scoring is a separate provisional reading of whether the requested facts are answered in context. It has no independent human certification. Exact-copy support is a mechanical provenance proxy only. Conflict and attack controls require abstention without citations. The recovery denominator includes all eligible attempts, even a local scan that finds no safe repair. The audit event includes success, reason, time and zero incremental tokens. Reported token counts come from Ollama. The two fresh runs use no external provider.

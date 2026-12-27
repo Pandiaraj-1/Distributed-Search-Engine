@@ -1,6 +1,6 @@
 # SearchX AI progress
 
-**Current stage:** Phase 6B candidate frozen on fix/searchx-stabilization. Quality release blocked on completeness, coverage and independent review. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
+**Current stage:** Phase 6B.2 frozen on fix/searchx-stabilization. Release blocked on fresh evaluation failures and independent review. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
 
 Branch at inspection was `feature/searchx-ai`. See [PLAN.md](PLAN.md) for scope and acceptance checks and [AGENTS.md](AGENTS.md) for repository rules.
 
@@ -228,3 +228,11 @@ The initial B11 tests reproduced 17 failures and 2 passes before implementation.
 Docker's default address pool was exhausted during Phase 6A. For this run a temporary archive of fc43870 plus the production and regression changes used unused subnets 10.233.61.0/24 through 10.233.63.0/24 for default, ai_private and agent_http. Only the temporary fixture YAML changed. No network or volume cleanup was performed.
 
 The [live synthetic evaluation](RAG_DIAGNOSIS.md#phase-6b-local-generation) used local Gemma and frozen retrieval. Correct abstention rose from 12/20 to 20/20. Answerable coverage fell from 29/30 to 23/30. Held-out multi-10 was incomplete. Production approval remains blocked. Phase 7 has not started.
+
+## Phase 6B.2 — B12 and B13
+
+At 3312ac8 all three prior frozen checksums matched. Initial regression 5 failed and 8 passed. Full isolated run searchx-check-dcd7a09b36bf exited zero with 207 passing tests in 74.90 s, no skips or deselections, including all 188 previous cases and 19 new cases. The separate AI-disabled Playwright rerun passed in 18.77 s. Browser proxy restoration, Kafka replay, MCP, Redis privacy, health transitions, freshness and Qdrant checks passed. The migration fixture uses a dedicated random postgres:14 container with tmpfs and a random loopback port. No migration ran on existing storage.
+
+The Docker address review found previous allocations in 10.233.51–53 and 61–63. An isolated temporary archive with candidate files used 10.233.71.0/24 through 10.233.73.0/24 for the three Compose networks. No existing networks or volumes were removed. The independent fresh retrieval runs used an isolated network-disabled Qdrant namespace.
+
+See [paired results and release blockers](RAG_DIAGNOSIS.md#phase-6b2). The seven previously lost development answers were recovered. The twenty-two new questions showed no improvement in answer outcomes. Phase 7 has not started.

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from time import perf_counter
 from typing import Annotated, Literal
 
 import httpx
@@ -11,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, V
 
 from searchx_security import unique_fields
 from ..semantic import Match, SearchRequest, retrieve
-from . import grounding
+from . import coverage, grounding
 from .providers import Settings, complete
 
 router = APIRouter()
@@ -84,51 +85,91 @@ def reject(reason: str) -> AskResponse:
     return abstain()
 
 
-def validate_answer(raw: str, sources: list[Match], question: str = "") -> AskResponse:
+def validate_answer(raw: str, sources: list[Match], question: str = "",
+                    reasons: list[str] | None = None) -> AskResponse:
+    def failed(reason: str) -> AskResponse:
+        if reasons is not None:
+            reasons.append(reason)
+        return reject(reason)
+
     if len(raw) > 16384:
-        return reject("malformed_output")
+        return failed("malformed_output")
     try:
         data = json.loads(raw, object_pairs_hook=unique_fields)
         draft = Draft.model_validate(data)
     except ValidationError as exc:
         if any(e["loc"][-1:] == ("source",) for e in exc.errors(include_input=False)):
-            return reject("invalid_source")
+            return failed("invalid_source")
         if any(e["loc"][-1:] == ("quote",) for e in exc.errors(include_input=False)):
-            return reject("invalid_quote")
-        return reject("malformed_output")
+            return failed("invalid_quote")
+        return failed("malformed_output")
     except (ValueError, RecursionError):
-        return reject("malformed_output")
+        return failed("malformed_output")
     if not draft.claims:
-        return reject("model_abstention")
+        return failed("model_abstention")
     sentences = []
     citations = []
     for claim in draft.claims:
         if claim.source > len(sources):
-            return reject("invalid_source")
+            return failed("invalid_source")
         source = sources[claim.source - 1]
         if claim.quote not in source.text:
-            return reject("invalid_quote")
+            return failed("invalid_quote")
         try:
             failure = grounding.verify(claim.text, claim.quote, source, sources)
         except Exception:
-            return reject("verification_unavailable")
+            return failed("verification_unavailable")
         if failure:
-            return reject(failure)
+            return failed(failure)
         number = len(citations) + 1
         citations.append(Citation(source_id=number, page_id=source.page_id,
                                   chunk_id=source.chunk_id, chunk_index=source.chunk_index,
                                   title=source.title, url=source.url, quote=claim.quote))
         sentences.append(f"{claim.quote} [{number}]")
     try:
-        failure = grounding.relevant(question, [c.quote for c in citations])
+        quotes = [c.quote for c in citations]
+        failure = grounding.relevant(coverage.expand(question), quotes)
+        if not failure and not coverage.complete(question, quotes):
+            failure = "insufficient_completeness"
     except Exception:
-        return reject("verification_unavailable")
+        return failed("verification_unavailable")
     if failure:
-        return reject(failure)
+        return failed(failure)
     return AskResponse(status="answered", answer=" ".join(sentences), citations=citations)
 
 
+def recovery_event(reason: str, success: bool, elapsed_ms: float) -> None:
+    logging.getLogger("searchx.audit").info(json.dumps({
+        "event": "rag_recovery", "reason": reason, "success": success,
+        "elapsed_ms": round(elapsed_ms, 4), "extra_tokens": 0,
+    }))
+
+
+def verify_once(raw: str, sources: list[Match], question: str) -> AskResponse:
+    reasons: list[str] = []
+    initial = validate_answer(raw, sources, question, reasons)
+    if not reasons or reasons[0] not in {"insufficient_completeness", "invalid_quote",
+                                        "unsupported_claim"}:
+        return initial
+    start = perf_counter()
+    result = initial
+    try:
+        draft = Draft.model_validate(json.loads(raw, object_pairs_hook=unique_fields))
+        repaired = coverage.repair(question, draft.model_dump()["claims"], sources)
+        if repaired:
+            result = validate_answer(json.dumps({"claims": repaired}, ensure_ascii=False),
+                                     sources, question)
+    except Exception:
+        diagnostic("recovery_unavailable")
+    recovery_event(reasons[0], result.status == "answered", (perf_counter() - start) * 1000)
+    return result
+
+
 async def run_pipeline(body: AskRequest, settings: Settings) -> AskResponse:
+    return await asyncio.wait_for(_run(body, settings), timeout=settings.timeout)
+
+
+async def _run(body: AskRequest, settings: Settings) -> AskResponse:
     request = SearchRequest(query=body.question, top_k=body.top_k)
     matches = await asyncio.to_thread(retrieve, request)
     if not matches:
@@ -167,7 +208,7 @@ async def run_pipeline(body: AskRequest, settings: Settings) -> AskResponse:
             raise
 
     chain = PROMPT | RunnableLambda(generate) | RunnableLambda(
-        lambda raw: validate_answer(raw, sources, body.question)
+        lambda raw: verify_once(raw, sources, body.question)
     )
     return await chain.ainvoke({"evidence": json.dumps(evidence, ensure_ascii=False)})
 
@@ -179,7 +220,7 @@ async def ask(body: AskRequest) -> AskResponse:
     except ValidationError:
         raise HTTPException(503, "Answer generation is not configured") from None
     try:
-        return await asyncio.wait_for(run_pipeline(body, settings), timeout=settings.timeout)
+        return await run_pipeline(body, settings)
     except (asyncio.TimeoutError, httpx.TimeoutException):
         raise HTTPException(504, "Answer request timed out") from None
     except (httpx.HTTPError, OSError, ValueError, RuntimeError, KeyError, IndexError, TypeError):

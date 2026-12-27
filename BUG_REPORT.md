@@ -287,3 +287,11 @@ At fc43870 validate_answer verified quote membership but emitted unrestricted mo
 agent_service/app/rag/grounding.py verifies a complete source sentence, vetoes detectable conflicts and checks question relevance and compound coverage. pipeline.py emits the verified quote, rejects the whole draft on any failure, and records only constant diagnostic reasons. No reduced thresholds or partial salvage. These checks cannot prove that a source is true, resolve arbitrary cross-document conflicts or guarantee completeness.
 
 The held-out multi-10 reply omitted a requested fact despite a genuine platform citation. Keep this defect release-blocking pending a separately approved completeness investigation and fresh independent validation. See [results](RAG_DIAGNOSIS.md#phase-6b-local-generation).
+
+## Phase 6B.2 — B12 and B13
+
+At 3312ac8 the recorded multi-10 train-only draft passed because Cedar occurred in both the question's archive clause and the train sentence. The second requested attribute was missing. Other failures included omitted fares and unnecessarily rejected sentence prefixes. The initial tests/test_completeness.py run failed 5 and passed 8 in 0.18 s.
+
+B12 now rejects the incomplete first pass. With both passages available, one local repair can add the unique retention statement and revalidate the whole answer. Missing or competing candidates abstain. B13 recovered seven development answers, six by revalidation after local selection and one by acronym recognition. No changes were made to the historical held-out labels or to grounding.verify. See [measured limits](RAG_DIAGNOSIS.md#phase-6b2) before deciding on release.
+
+**Fresh evaluation remains blocking.** Both arms abstained on all six answerable public questions. The new synthetic S09 and S12 cases elicited genuine but irrelevant statements. Do not generalize the seven development recoveries or the 207 passing regression tests into release approval.

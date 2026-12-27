@@ -28,8 +28,9 @@ def local(path: str, body: bytes | None = None) -> dict:
     return json.loads(subprocess.check_output(cmd, input=body, timeout=32))
 
 
-async def measure(case: dict, row: dict, docs: dict, replay: dict | None) -> dict:
-    hits = [rag.Match(page_id=h["doc"], chunk_id=h["chunk"], score=h["score"],
+async def measure(case: dict, row: dict, docs: dict, replay: dict | None, *,
+                  matches: list[rag.Match] | None = None) -> dict:
+    hits = matches if matches is not None else [rag.Match(page_id=h["doc"], chunk_id=h["chunk"], score=h["score"],
                       chunk_index=0, crawled_at=None, content_hash="fixture",
                       **{k: docs[h["doc"]][k] for k in ("text","title","url")})
             for h in row["ask_hits"]]
@@ -39,7 +40,7 @@ async def measure(case: dict, row: dict, docs: dict, replay: dict | None) -> dic
     def validate(raw, sources, *args, **kwargs):
         start = time.perf_counter()
         answer = original(raw, sources, *args, **kwargs)
-        result["validation_ms"] = round(1000*(time.perf_counter()-start), 4)
+        result["validation_ms"] += round(1000*(time.perf_counter()-start), 4)
         return answer
 
     async def transport(self, request, **kwargs):

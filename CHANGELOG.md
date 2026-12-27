@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Phase 6B.2 — B12 and B13
+
+- Check recognized compound requirements against verified sentences. Attempt at most one local extractive repair and revalidate the complete draft within the existing deadline.
+- Added sanitized recovery measurements, a provisional reviewer worksheet, fresh public and synthetic fixtures, and paired Gemma results. Generalization failures block release.
+
 ### Phase 6B — B11 candidate
 
 - Require complete cited extracts and reject an entire draft on failed support, relevance or verification. The answer contract is unchanged. Expect more abstentions on paraphrases and compound questions.
