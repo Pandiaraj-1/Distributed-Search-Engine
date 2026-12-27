@@ -6,16 +6,43 @@ services:
       - -c
       - |
         import crawler
-        from kafka import KafkaConsumer
+        from unittest.mock import patch
+        from kafka import KafkaConsumer, TopicPartition
         url = "https://example.org/python"
+        crawler.create_tables()
         crawler.push_urls_to_kafka([url])
-        consumer = KafkaConsumer("urls-to-crawl", bootstrap_servers="kafka:9092",
-                                 auto_offset_reset="earliest", consumer_timeout_ms=15000)
-        record = next(consumer)
-        assert crawler.json.loads(record.value)["url"] == url
-        assert len(consumer.partitions_for_topic("urls-to-crawl")) == 3
-        consumer.close()
-        crawler.save_page(url, "Python programming", "Python is a programming language.")
-        crawler.cursor.execute("SELECT COUNT(*) FROM pages")
-        assert crawler.cursor.fetchone()[0] == 1
-        print("Fixture saved after consuming a real Kafka message on a three-partition topic.")
+
+        def consumer(*args, **kwargs):
+            kwargs["consumer_timeout_ms"] = 10000
+            return KafkaConsumer(*args, **kwargs)
+
+        def offsets():
+            client = KafkaConsumer(bootstrap_servers="kafka:9092", group_id="crawler-workers",
+                                   enable_auto_commit=False)
+            try:
+                parts = client.partitions_for_topic("urls-to-crawl")
+                assert len(parts) == 3
+                return [client.committed(TopicPartition("urls-to-crawl", p)) for p in parts]
+            finally:
+                client.close()
+
+        html = "<title>Python programming</title><p>Python is a programming language.</p>"
+        with patch.object(crawler, "KafkaConsumer", consumer), \
+             patch.object(crawler, "is_valid_url", return_value=True), \
+             patch.object(crawler, "fetch_html", return_value=html):
+            with patch.object(crawler, "save_links", side_effect=RuntimeError("fixture")):
+                try:
+                    crawler.kafka_worker(0)
+                except crawler.CrawlFailure:
+                    pass
+                else:
+                    raise AssertionError("Persistence failure was swallowed")
+            assert crawler.page_count() == 0
+            assert not crawler.r.sismember("visited_urls", url)
+            assert all(offset is None for offset in offsets())
+            crawler.kafka_worker(1)
+            assert offsets().count(1) == 1
+            assert crawler.r.sismember("visited_urls", url)
+        assert crawler.page_count() == 1
+        crawler.db.close()
+        print("Kafka redelivery, atomic persistence and offset commit passed.")

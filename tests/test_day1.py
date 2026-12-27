@@ -107,7 +107,8 @@ def test_readonly_route_does_not_update_popularity_or_cache(api):
 def test_document_requires_matching_index_source(api):
     url = "https://example.org/4"
     api.legacy.es.get.return_value = {"_source": {"url": url}}
-    cursor = api.legacy.conn.cursor.return_value.__enter__.return_value
+    cursor = api.db_cursor
+    cursor.fetchone.side_effect = None
     cursor.fetchone.return_value = None
     assert api.get("/readonly/documents/4").status_code == 404
     assert cursor.execute.call_args.args[1] == (4, url)

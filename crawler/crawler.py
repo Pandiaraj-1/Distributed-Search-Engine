@@ -1,6 +1,7 @@
 import requests          
 import redis             
-import psycopg2         
+from psycopg2.extensions import cursor as Cursor
+from searchx_db import Database
 import time             
 import logging          
 import re               
@@ -12,7 +13,8 @@ import os
 
 from kafka import KafkaProducer, KafkaConsumer
 import json
-import threading
+from concurrent.futures import ThreadPoolExecutor
+from kafka.structs import OffsetAndMetadata, TopicPartition
 
 load_dotenv()
 
@@ -29,15 +31,11 @@ r = redis.Redis(
     db=0
 )
 
-conn = psycopg2.connect(
-    host=os.getenv('POSTGRES_HOST', 'localhost'),
-    database=os.getenv('POSTGRES_DB', 'searchdb'),
-    user=os.getenv('POSTGRES_USER', 'admin'),
-    password=os.environ['POSTGRES_PASSWORD']
-)
-cursor = conn.cursor()
+db = Database(size=3)
 
-log.info("Connected to Redis and PostgreSQL!")
+
+class CrawlFailure(RuntimeError):
+    """The job must remain unacknowledged."""
 
 
 # KAFKA SETUP
@@ -55,65 +53,57 @@ except Exception as e:
     log.error("Kafka initialization failed")
     producer = None
 
-def create_tables():
-    # Pages table — stores every webpage we crawl
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS pages (
-            id          SERIAL PRIMARY KEY,
-            url         TEXT UNIQUE,
-            title       TEXT,
-            content     TEXT,
-            page_rank   FLOAT DEFAULT 1.0,
-            crawled_at  TIMESTAMP DEFAULT NOW()
+def create_tables() -> None:
+    with db.transaction() as cursor:
+        # Pages table — stores every webpage we crawl
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS pages (
+                id          SERIAL PRIMARY KEY,
+                url         TEXT UNIQUE,
+                title       TEXT,
+                content     TEXT,
+                page_rank   FLOAT DEFAULT 1.0,
+                crawled_at  TIMESTAMP DEFAULT NOW()
+            )
+        """)
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS links (
+                source_url  TEXT,
+                target_url  TEXT
+            )
+        """)
+
+
+
+def page_count() -> int:
+    with db.transaction() as cur:
+        cur.execute("SELECT COUNT(*) FROM pages")
+        return cur.fetchone()[0]
+
+
+def save_links(cur: Cursor, source_url: str, target_urls: list[str]) -> None:
+    for target in target_urls:
+        cur.execute(
+            "INSERT INTO links (source_url, target_url) VALUES (%s, %s)",
+            (source_url, target),
         )
-    """)
-    
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS links (
-            source_url  TEXT,
-            target_url  TEXT
-        )
-    """)
 
-    conn.commit()
-    log.info("Database tables created!")
 
-create_tables()
-
-def save_page(url, title, content):
-
-    try:
-        cursor.execute(
+def save_page(url: str, title: str, content: str, links: list[str] | None = None) -> None:
+    with db.transaction() as cur:
+        cur.execute(
             """
             INSERT INTO pages (url, title, content)
             VALUES (%s, %s, %s)
             ON CONFLICT (url) DO NOTHING
             """,
-            (url, title, content[:10000])  # limit to 10000 chars
+            (url, title, content[:10000]),
         )
-        conn.commit()
-        log.info("Page saved")
-    except Exception as e:
-        log.error("Page insert failed")
-        conn.rollback()  # undo failed transaction
+        save_links(cur, url, links or [])
 
 
-def save_links(source_url, target_urls):
- 
-    try:
-        for target in target_urls:
-            cursor.execute(
-                "INSERT INTO links (source_url, target_url) VALUES (%s, %s)",
-                (source_url, target)
-            )
-        conn.commit()
-    except Exception as e:
-        log.error("Link insert failed")
-        conn.rollback()
-
-
-
-def crawl_page(url):
+def crawl_page(url: str) -> list[str]:
     if not is_valid_url(url):
         return []
 
@@ -125,8 +115,6 @@ def crawl_page(url):
         html = fetch_html(url)
         if not html:
             return []
-
-        r.sadd("visited_urls", url)
 
         soup = BeautifulSoup(html, 'html.parser')
 
@@ -144,14 +132,22 @@ def crawl_page(url):
             if is_valid_url(full_url):
                 links.append(full_url)
 
-        save_page(url, title, content)
-        save_links(url, links[:20])  # save max 20 links per page
+        try:
+            save_page(url, title, content, links[:20])
+        except Exception:
+            raise CrawlFailure("Page transaction failed") from None
+        try:
+            r.sadd("visited_urls", url)
+        except Exception:
+            raise CrawlFailure("Page committed but visited marker unavailable") from None
 
         log.info("Crawl completed")
         time.sleep(1)
 
         return links
 
+    except CrawlFailure:
+        raise
     except requests.exceptions.Timeout:
         log.error("Crawl timeout")
         return []
@@ -164,18 +160,17 @@ def crawl_page(url):
 
 # KAFKA PRODUCER FUNCTION
 
-def push_urls_to_kafka(urls, depth=0):
+def push_urls_to_kafka(urls: list[str], depth: int = 0) -> None:
 
     if not producer:
-        log.error("Kafka producer not available!")
-        return
+        raise CrawlFailure("Kafka producer unavailable")
 
     for url in urls:
         message = {
             'url': url,
             'depth': depth
         }
-        producer.send('urls-to-crawl', message)
+        producer.send('urls-to-crawl', message).get(timeout=10)
 
     producer.flush()  # make sure all messages are sent
     log.info(f"Pushed {len(urls)} URLs to Kafka queue")
@@ -183,7 +178,7 @@ def push_urls_to_kafka(urls, depth=0):
 
 # KAFKA WORKER FUNCTION
 
-def kafka_worker(worker_id):
+def kafka_worker(worker_id: int) -> None:
     
     log.info(f"Worker {worker_id} started!")
 
@@ -193,40 +188,32 @@ def kafka_worker(worker_id):
         bootstrap_servers=os.getenv('KAFKA_BROKER', 'localhost:9092'),
 
         group_id='crawler-workers',
+        enable_auto_commit=False,
         value_deserializer=lambda v: json.loads(v.decode('utf-8')),
         auto_offset_reset='earliest',
         consumer_timeout_ms=30000,  # stop if no messages for 30 seconds
         api_version=(2, 5, 0)
     )
 
-    crawled = 0
-    max_per_worker = 100 # each worker crawls max 100 pages to avoid infinite crawling
-    for message in consumer:
-        if crawled >= max_per_worker:
-            break
+    try:
+        for index, message in enumerate(consumer):
+            if index >= 100:
+                break
+            data = message.value
+            if isinstance(data, dict):
+                depth = data.get("depth", 0)
+                if type(depth) is int and 0 <= depth <= 3:
+                    new_links = crawl_page(data.get("url"))
+                    fresh = [link for link in new_links[:5]
+                             if not r.sismember("visited_urls", link)]
+                    if fresh:
+                        push_urls_to_kafka(fresh, depth=depth + 1)
 
-        data = message.value
-        if not isinstance(data, dict):
-            continue
-        url = data.get('url')
-        depth = data.get('depth', 0)
-
-        if type(depth) is not int or not 0 <= depth <= 3:
-            continue
-
-        new_links = crawl_page(url)
-
-        if new_links and producer:
-            fresh = [l for l in new_links[:5]
-                    if not r.sismember("visited_urls", l)]
-            if fresh:
-                push_urls_to_kafka(fresh, depth=depth + 1)
-
-        crawled += 1
-        log.info(f"Worker-{worker_id} | Crawled: {crawled}/{max_per_worker}")
-
-    log.info(f"Worker {worker_id} finished! Crawled {crawled} pages")
-    consumer.close()
+            # Acknowledge only this record. Never commit prefetched offsets.
+            partition = TopicPartition(message.topic, message.partition)
+            consumer.commit(offsets={partition: OffsetAndMetadata(message.offset + 1, "", -1)})
+    finally:
+        consumer.close(autocommit=False)
 
 
 def start_crawl(seed_urls, max_pages=200, fresh_start=True):
@@ -263,12 +250,13 @@ def start_crawl(seed_urls, max_pages=200, fresh_start=True):
     log.info(f"Crawling complete! Total pages crawled: {crawled_count}")
     
     # Show final count in database
-    cursor.execute("SELECT COUNT(*) FROM pages")
-    total = cursor.fetchone()[0]
+    total = page_count()
     log.info(f"Total pages in database: {total}")
 
-if __name__ == "__main__":
+def main() -> None:
     import sys
+
+    create_tables()
 
  
 
@@ -296,27 +284,23 @@ if __name__ == "__main__":
         log.info("Cleared Redis visited URLs")
 
         push_urls_to_kafka(seed_urls)
-        threads = []
-        for i in range(3):
-            t = threading.Thread(
-                target=kafka_worker,
-                args=(i,),
-                daemon=True  # thread stops when main program stops
-            )
-            t.start()
-            threads.append(t)
-            log.info(f"Started Worker-{i}")
-
-        # Wait for all 3 workers to finish
-        for t in threads:
-            t.join()
-
-        # Show final results
-        cursor.execute("SELECT COUNT(*) FROM pages")
-        total = cursor.fetchone()[0]
+        with ThreadPoolExecutor(max_workers=3) as workers:
+            # Surface worker exceptions to Compose so indexing cannot follow a failed batch.
+            list(workers.map(kafka_worker, range(3)))
+        total = page_count()
         log.info(f"Distributed crawl complete!")
         log.info(f"Total pages in database: {total}")
 
     else:
         # NORMAL SINGLE MODE 
         start_crawl(seed_urls, max_pages=200, fresh_start=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        log.error("Crawl batch failed")
+        raise SystemExit(1) from None
+    finally:
+        db.close()

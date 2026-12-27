@@ -1,6 +1,6 @@
 # SearchX AI progress
 
-**Current stage:** Day 7 local checks passed. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
+**Current stage:** Stabilization Phase 1 passed locally on fix/searchx-stabilization. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
 
 Branch at inspection was `feature/searchx-ai`. See [PLAN.md](PLAN.md) for scope and acceptance checks and [AGENTS.md](AGENTS.md) for repository rules.
 
@@ -141,3 +141,13 @@ After each milestone, record the date, changed paths, exact commands, test outco
 - Full local Pytest and Chromium suite passed 91 tests in 13.40 seconds. The isolated CI script passed 30 enabled tests and one AI-disabled browser check. Qdrant recovery retained the fixture. No live infrastructure recreation.
 - Five live questions yielded keyword hit@5 of 60%, semantic hit@5 of 100%, one supported citation and four abstentions. Seven explicit MCP routing outcomes matched expectations.
 - Hosted CI, live port migration, credential rotation and broader quality measurement remain open.
+
+## Stabilization Phase 1 — B02, B03 and B04
+
+Local acceptance **PASS**. [Implementation report and commands](BUG_REPORT.md). Only the approved database and persistence boundaries changed. Shared searchx_db uses the existing psycopg2-binary 2.9.11. No user volume access, migration, deployment or Git publication.
+
+- Initial regression run against 2c96530 failed all seven cases. Real PostgreSQL retained a page after its link failure. The first seven passed after implementation.
+- Expanded focused run with SEARCHX_TEST_POSTGRES=1 passed 10 in 4.03 seconds. Nine mock cases and one disposable PostgreSQL 14 case covered interleaving, atomicity, saturation, rollback, retry, shutdown and broken connections. Two new mock tests initially lacked a test password and were corrected to use the ephemeral credential fixture.
+- First full run had 97 passes and one CORS failure caused by passing the isolated frontend origin into the default-origin test. Kept the container origin intact and unset SEARCHX_ORIGINS only for the test process. No CORS application change.
+- Fresh project searchx-check-8f8826456fdb built frontend, search_api, crawler and indexer. Real Kafka redelivery and Redis marker ordering passed with synthetic HTML. Indexer exited zero. All 101 tests passed in 17.33 seconds with no skips, including Chromium and live keyword search without the AI profile running in that stack. Both temporary Compose stacks stopped. Volumes retained.
+- pip check, Compose validation and git diff --check passed. Hosted CI and prolonged stress testing remain unverified. Other stabilization phases are pending approval.

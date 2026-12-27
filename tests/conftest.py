@@ -42,7 +42,9 @@ def api(mcp_headers):
         module.r.zrevrangebyscore.return_value = [b"python"]
         module.r.zscore.return_value = 2
         module.r.dbsize.return_value = 1
-        module.cursor.fetchone.side_effect = [(12,), (20,), ("first", "last")]
+        connect.return_value.closed = 0
+        cursor = connect.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [(12,), (20,), ("first", "last")]
         module.es.indices.stats.return_value = {"_all": {"total": {"docs": {"count": 12}}}}
 
         def search(index, body):
@@ -60,4 +62,5 @@ def api(mcp_headers):
         module.es.search.side_effect = search
         with TestClient(module.app, headers=mcp_headers) as client:
             client.legacy = module
+            client.db_cursor = cursor
             yield client

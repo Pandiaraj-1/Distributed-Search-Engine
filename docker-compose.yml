@@ -85,6 +85,7 @@ services:
       context: ./search_api
       additional_contexts:
         security: ./searchx_security
+        database: ./searchx_db
     container_name: ${SEARCHX_PREFIX:-searchx}-api
     ports:
       - "127.0.0.1:${SEARCHX_API_PORT:-8000}:8000"
@@ -113,7 +114,10 @@ services:
 
   crawler:
     profiles: [batch]
-    build: ./crawler
+    build:
+      context: ./crawler
+      additional_contexts:
+        database: ./searchx_db
     container_name: ${SEARCHX_PREFIX:-searchx}-crawler
     environment:
       - POSTGRES_HOST=postgres

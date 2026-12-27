@@ -7,7 +7,13 @@
 - Added the [stabilization plan](STABILIZATION_PLAN.md) for B01–B10, migration safeguards, RAG diagnostics and release gates.
 - Recorded the planning baseline of 81 passed and 10 skipped. Docker connectivity returned, while the frontend and keyword stack were stopped.
 
-No stabilization fixes or migrations have shipped. Phase 1 awaits approval.
+### Fixed locally — Phase 1
+
+- B02 isolates API requests with bounded PostgreSQL leases.
+- B04 rolls back failed transactions, discards broken clients and closes pools during shutdown.
+- B03 commits pages and links together, marks visited after commit and acknowledges processed Kafka offsets explicitly.
+
+Added isolated PostgreSQL and Kafka regressions. [Verification and replay limits](BUG_REPORT.md) include Redis failures after commit. No schema migration or deployment.
 
 ## Implementation baseline · 4ad6aa2
 

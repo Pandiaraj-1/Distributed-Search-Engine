@@ -3,7 +3,9 @@ from searchx_security import install
 from pydantic import HttpUrl, ValidationError
 from elasticsearch import Elasticsearch, NotFoundError
 import redis
-import psycopg2
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+from searchx_db import Database
 import json
 import os
 import logging
@@ -19,7 +21,19 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
+db = Database(size=8)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        db.close()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Distributed Search Engine API",
     description="Search 172+ Wikipedia pages with TF-IDF + PageRank ranking",
     version="1.0.0"
@@ -36,18 +50,6 @@ r = redis.Redis(
     socket_timeout=3, socket_connect_timeout=3,
     db=1  # db=1 to separate from crawler's db=0
 )
-
-# PostgreSQL — our main database
-conn = psycopg2.connect(
-    host=os.getenv('POSTGRES_HOST', 'localhost'),
-    database=os.getenv('POSTGRES_DB', 'searchdb'),
-    user=os.getenv('POSTGRES_USER', 'admin'),
-    connect_timeout=5, options='-c statement_timeout=5000',
-    password=os.environ['POSTGRES_PASSWORD']
-)
-cursor = conn.cursor()
-
-log.info("All services connected!")
 
 @app.get("/")
 def root():
@@ -98,7 +100,7 @@ def indexed_document(page_id: int):
         raise HTTPException(422, "Invalid page ID")
     try:
         hit = es.get(index="web-pages", id=page_id, source_includes=["url"])
-        with conn.cursor() as cur:
+        with db.transaction() as cur:
             cur.execute(
                 "SELECT url, title, LEFT(content, 10000) FROM pages WHERE id = %s AND url = %s",
                 (page_id, hit["_source"]["url"]),
@@ -265,15 +267,15 @@ def stats():
     - Top 5 popular searches
     """
     try:
-        # PostgreSQL stats
-        cursor.execute("SELECT COUNT(*) FROM pages")
-        total_pages = cursor.fetchone()[0]
+        with db.transaction() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM pages")
+            total_pages = cursor.fetchone()[0]
 
-        cursor.execute("SELECT COUNT(*) FROM links")
-        total_links = cursor.fetchone()[0]
+            cursor.execute("SELECT COUNT(*) FROM links")
+            total_links = cursor.fetchone()[0]
 
-        cursor.execute("SELECT MIN(crawled_at), MAX(crawled_at) FROM pages")
-        date_range = cursor.fetchone()
+            cursor.execute("SELECT MIN(crawled_at), MAX(crawled_at) FROM pages")
+            date_range = cursor.fetchone()
 
         # Elasticsearch stats
         es_stats = es.indices.stats(index="web-pages")
