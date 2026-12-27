@@ -1,4 +1,3 @@
-import requests          
 import redis             
 from psycopg2.extensions import cursor as Cursor
 from searchx_db import Database
@@ -69,11 +68,28 @@ def create_tables() -> None:
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS links (
-                source_url  TEXT,
-                target_url  TEXT
+                source_url  TEXT NOT NULL,
+                target_url  TEXT NOT NULL,
+                CONSTRAINT links_directed_pair UNIQUE (source_url, target_url)
             )
         """)
-
+        # CREATE IF NOT EXISTS cannot upgrade legacy tables. Never clean up
+        # historical rows implicitly during a crawler startup.
+        cursor.execute("""
+            SELECT EXISTS (
+                SELECT FROM pg_constraint
+                WHERE conrelid = 'public.links'::regclass AND contype = 'u'
+                  AND NOT condeferrable
+                  AND pg_get_constraintdef(oid) = 'UNIQUE (source_url, target_url)'
+            ) AND (
+                SELECT count(*) FROM pg_attribute
+                WHERE attrelid = 'public.links'::regclass AND attnotnull
+                  AND attname IN ('source_url', 'target_url')
+            ) = 2
+        """)
+        if not cursor.fetchone()[0]:
+            log.error("Review links schema and migration 003 before crawling")
+            raise CrawlFailure("Directed link constraint missing")
 
 
 def page_count() -> int:
@@ -83,9 +99,10 @@ def page_count() -> int:
 
 
 def save_links(cur: Cursor, source_url: str, target_urls: list[str]) -> None:
-    for target in target_urls:
+    for target in sorted(set(target_urls)):
         cur.execute(
-            "INSERT INTO links (source_url, target_url) VALUES (%s, %s)",
+            "INSERT INTO links (source_url, target_url) VALUES (%s, %s) "
+            "ON CONFLICT (source_url, target_url) DO NOTHING",
             (source_url, target),
         )
 
@@ -96,24 +113,34 @@ def save_page(url: str, title: str, content: str, links: list[str] | None = None
             """
             INSERT INTO pages (url, title, content)
             VALUES (%s, %s, %s)
-            ON CONFLICT (url) DO NOTHING
+            ON CONFLICT (url) DO UPDATE SET
+                title = EXCLUDED.title,
+                content = EXCLUDED.content,
+                crawled_at = clock_timestamp()
+            WHERE (pages.title, pages.content)
+                  IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.content)
             """,
             (url, title, content[:10000]),
         )
         save_links(cur, url, links or [])
 
 
-def crawl_page(url: str) -> list[str]:
+def crawl_page(url: str, *, refresh: bool = False) -> list[str]:
+    """Refresh bypasses only this URL's visited check, never URL or fetch safety."""
     if not is_valid_url(url):
+        if refresh:
+            raise CrawlFailure("Invalid refresh URL")
         return []
 
-    if r.sismember("visited_urls", url):
+    if not refresh and r.sismember("visited_urls", url):
         log.info("Already visited")
         return []
 
     try:
         html = fetch_html(url)
         if not html:
+            if refresh:
+                raise CrawlFailure("Refresh fetch failed")
             return []
 
         soup = BeautifulSoup(html, 'html.parser')
@@ -148,13 +175,9 @@ def crawl_page(url: str) -> list[str]:
 
     except CrawlFailure:
         raise
-    except requests.exceptions.Timeout:
-        log.error("Crawl timeout")
-        return []
-    except requests.exceptions.ConnectionError:
-        log.error("Crawl connection failed")
-        return []
-    except Exception as e:
+    except Exception:
+        if refresh:
+            raise CrawlFailure("Refresh processing failed") from None
         log.error("Page processing failed")
         return []
 
@@ -275,7 +298,12 @@ def main() -> None:
         "https://en.wikipedia.org/wiki/Operating_system",
     ]
 
-    if mode == "kafka":
+    if mode == "refresh":
+        if len(sys.argv) != 3:
+            raise CrawlFailure("Expected one valid URL")
+        # Do not enqueue discovered links or reset the visited set.
+        crawl_page(sys.argv[2], refresh=True)
+    elif mode == "kafka":
         # DISTRIBUTED MODE 
         # 3 workers crawl in parallel via Kafka
         log.info("Starting DISTRIBUTED crawler with 3 Kafka workers!")

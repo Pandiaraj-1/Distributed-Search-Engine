@@ -26,7 +26,8 @@ services:
             finally:
                 client.close()
 
-        html = "<title>Python programming</title><p>Python is a programming language.</p>"
+        html = ('<title>Python programming</title><p>Python is a programming language.</p>'
+                '<a href="/python">Python</a><a href="/python">Python</a>')
         with patch.object(crawler, "KafkaConsumer", consumer), \
              patch.object(crawler, "is_valid_url", return_value=True), \
              patch.object(crawler, "fetch_html", return_value=html):
@@ -40,7 +41,28 @@ services:
             assert crawler.page_count() == 0
             assert not crawler.r.sismember("visited_urls", url)
             assert all(offset is None for offset in offsets())
-            crawler.kafka_worker(1)
+            # Inject Redis failure after real PostgreSQL commit. No offset advance.
+            with patch.object(crawler.r, "sadd", side_effect=ConnectionError("fixture")):
+                try:
+                    crawler.kafka_worker(1)
+                except crawler.CrawlFailure:
+                    pass
+                else:
+                    raise AssertionError("Redis failure was swallowed")
+            assert crawler.page_count() == 1
+            assert not crawler.r.sismember("visited_urls", url)
+            assert all(offset is None for offset in offsets())
+            with crawler.db.transaction() as cur:
+                cur.execute("SELECT id, crawled_at FROM pages")
+                original = cur.fetchone()
+                cur.execute("SELECT count(*) FROM links")
+                assert cur.fetchone() == (1,)
+            crawler.kafka_worker(2)
+            with crawler.db.transaction() as cur:
+                cur.execute("SELECT id, crawled_at FROM pages")
+                assert cur.fetchone() == original
+                cur.execute("SELECT count(*) FROM links")
+                assert cur.fetchone() == (1,)
             assert offsets().count(1) == 1
             assert crawler.r.sismember("visited_urls", url)
         assert crawler.page_count() == 1

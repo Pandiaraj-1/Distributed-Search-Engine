@@ -9,6 +9,7 @@ export COMPOSE_PROJECT_NAME="searchx-check-$(python -c 'import secrets; print(se
 export SEARCHX_PREFIX="$COMPOSE_PROJECT_NAME" AI_PROJECT="$COMPOSE_PROJECT_NAME"
 export SEARCHX_API_PORT=18000 SEARCHX_WEB_PORT=13000 AGENT_PORT=18001
 export SEARCHX_FRONTEND=http://localhost:13000 SEARCHX_LIVE=http://localhost:13000
+export SEARCHX_MCP_TOOLS=get_document
 export SEARCHX_ORIGINS="$SEARCHX_FRONTEND"
 unset LLM_PROVIDER LLM_BASE_URL LLM_API_KEY LLM_MODEL QDRANT_URL
 for key in POSTGRES_PASSWORD SEARCHX_AI_TOKEN SEARCHX_MCP_TOKEN; do
@@ -54,7 +55,7 @@ with httpx.Client(timeout=20,trust_env=False) as client:
     print("Authenticated vector retrieval passed")
 PY
 if [[ "${RUN_BROWSER:-1}" == 1 ]]; then
-  python -m pytest -q tests/test_day1.py tests/test_day6.py tests/test_live.py tests/test_stabilization_search.py::test_browser_beyond_seven
+  env -u SEARCHX_ORIGINS SEARCHX_TEST_POSTGRES=1 SEARCHX_TEST_ELASTIC=1 python -m pytest -q tests
 fi
 docker compose stop qdrant
 python - <<'PY'
@@ -71,3 +72,4 @@ fi
 docker compose up -d --wait --wait-timeout 120 agent_service
 bash agent_service/ingest.sh --dry-run | grep '"unchanged": 1'
 echo "Rollback and restoration passed"
+bash ci/verify_freshness.sh

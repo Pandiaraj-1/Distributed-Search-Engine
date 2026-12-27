@@ -7,6 +7,12 @@
 - Added the [stabilization plan](STABILIZATION_PLAN.md) for B01–B10, migration safeguards, RAG diagnostics and release gates.
 - Recorded the planning baseline of 81 passed and 10 skipped. Docker connectivity returned, while the frontend and keyword stack were stopped.
 
+### Fixed locally — Phase 3
+
+- B05 updates changed page titles and bounded text in place. Unchanged crawls keep their timestamp. A one-URL refresh bypasses the visited check without clearing Redis or following links.
+- B06 enforces non-null directed pair uniqueness, keeps reverse and historical links and makes PostgreSQL replay idempotent. Existing installs need a separately approved [migration](migrations/003_directed_links.sql) before the updated crawler runs.
+- Explicit Qdrant sync reuses embeddings for metadata-only changes. See the [rehearsal and operating limits](BUG_REPORT.md#phase-3--pre-fix-reproduction-at-4bcbb4a). No user installation was migrated.
+
 ### Fixed locally — Phase 2
 
 - B01 ranks a bounded keyword candidate set before slicing, resolves ties by page ID and keeps the best safe result for each fragment-free URL. Public and read-only routes share the order.

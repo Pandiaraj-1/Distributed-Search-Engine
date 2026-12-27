@@ -1,6 +1,6 @@
 # SearchX AI progress
 
-**Current stage:** Stabilization Phase 2 passed locally on fix/searchx-stabilization. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
+**Current stage:** Stabilization Phase 3 passed locally on fix/searchx-stabilization. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
 
 Branch at inspection was `feature/searchx-ai`. See [PLAN.md](PLAN.md) for scope and acceptance checks and [AGENTS.md](AGENTS.md) for repository rules.
 
@@ -160,3 +160,13 @@ Local acceptance **PASS**. [Implementation report and commands](BUG_REPORT.md). 
 - Isolated Compose project searchx-check-f0468a396086 built frontend, API, crawler and indexer. Kafka redelivery and indexing passed. The complete suite passed 126 tests in 30.46 seconds without skips, including PostgreSQL, all Phase 1 cases, Chromium and live keyword search.
 - Real Elasticsearch returned 134 safe unique winners from 137 synthetic hits at both tested sizes. Median uncached latency was approximately 11.74 ms across 18 sequential local TestClient requests with mocked Redis. No production performance claim.
 - pip check, bash -n ci/verify.sh and git diff --check passed. No mapping migration, RAG edits, user volume access or deployment. The test stack stopped with volumes retained. Hosted CI remains unverified. Phase 3 is pending approval.
+
+## Stabilization Phase 3 — B05 and B06
+
+[Detailed report](BUG_REPORT.md#phase-3--pre-fix-reproduction-at-4bcbb4a). Baseline 4bcbb4a. The five pre-fix behaviors were reproduced before production edits. The initial PageRank test harness needed a corrected module path.
+
+- Focused PostgreSQL suite passed 8 tests in 12.80s. Repeated crawling produced three distinct edges instead of seven rows. One Redis failure replay retained one instead of two copies. One iteration gave 0.575 for both destinations. The nine-row migration fixture produced four directed pairs, matched fresh schema, survived two committed applications and recovered all nine original rows on rollback.
+- Day 2 ingestion suite passed 13 tests including the metadata-only no-encoder check. No evidence thresholds changed. pip check, shell syntax checks and git diff --check passed.
+- First isolated run searchx-check-d92b72f447ab passed 135 tests in 41.37s. Rebuilt searchx-check-f8d879ad1025 with final crawler and agent changes. Full Pytest and Chromium verification passed 135 tests in 42.71s with zero skips. The live keyword browser probe also passed with AI stopped in 0.93s. These reruns are not additional unique cases.
+- The complete run uses bash ci/verify.sh with a temporary test environment. WSL used /tmp/searchx-review/bin/activate, LD_LIBRARY_PATH=$VIRTUAL_ENV/libs/usr/lib/x86_64-linux-gnu and PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64. Freshness checks use synthetic HTML and real PostgreSQL, Redis, Kafka, Elasticsearch, FastEmbed, Qdrant and MCP stdio. Failure injection and answer generation are mocked.
+- Final isolated script exited zero. Qdrant went from four chunks to one, removed three stale points, skipped an identical rerun and applied one title-only metadata update. Elasticsearch, MCP and RAG citation checks passed. Both isolated stacks were stopped with volumes retained. No user database migration, external crawl or hosted CI run. Phase 4 is pending approval.

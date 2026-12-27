@@ -121,3 +121,91 @@ The integration scenario creates a fresh Elasticsearch 8.7.0 container with tmpf
 - **126 passed in 30.46 seconds, zero skipped**. Both real Elasticsearch page sizes (10 and 37) produced the complete reference sequence. All 18 cold pages also matched their cache replay. The read-only top ten matched URLs and numeric IDs.
 - Final cold-request times across those 18 sequential calls ranged from 10.17 to 32.37 ms with a median of approximately 11.74 ms. There was no pre-fix performance benchmark. Hosted CI, sustained load and concurrent index updates were not tested.
 - Reproduce from the repository root with the test environment active and Docker available. Run `SEARCHX_TEST_ELASTIC=1 python -m pytest -q -s tests/test_stabilization_search.py -k real_elasticsearch`. For the full run follow the Phase 1 isolated shell block above with `export SEARCHX_TEST_ELASTIC=1` before Pytest. Supply Playwright Chromium and its shared libraries. The temporary stack is stopped on exit and its volumes are retained.
+
+## Phase 3 — Pre-fix reproduction at 4bcbb4a
+
+Five PostgreSQL 14 cases in tests/test_stabilization_freshness.py failed on the old application. An initial test harness error looked up the wrong indexer filename. After correcting the harness, the real compute_pagerank() failure was reproduced before production edits.
+
+- An existing URL retained its old 10,000-character prefix after replacement with current.
+- Two writes of A→B, A→B, A→C plus B→A produced seven rows for three directed pairs.
+- After one PageRank iteration from unit ranks with damping 0.85, B and C received 0.716667 and 0.433333. The distinct-edge reference gives 0.575 each.
+- A simulated visited marker suppressed the refresh. No explicit refresh argument existed.
+- A mocked Redis SADD failure after a real commit followed by replay left two copies of one edge.
+
+All original cases used disposable database fixtures and synthetic URLs. No live row counts are inferred.
+
+### B05 — Document freshness
+
+**Cause.** save_page() used ON CONFLICT DO NOTHING. The visited set skipped already-seen URLs, so an intentional fetch and a normal duplicate delivery were indistinguishable.
+
+**Change.** [crawler/crawler.py](crawler/crawler.py) save_page() compares the incoming title and first 10,000 characters of captured text with the stored values using IS DISTINCT FROM. A changed URL record updates those fields and crawled_at in place. Initial inserts use the existing NOW() default. A changed row uses database wall-clock time when written. This timestamp represents the last stored content or title change, not every fetch. Changes beyond the cutoff and link-only changes preserve the timestamp. ID and page_rank remain stable until normal rank recomputation. Insert conflicts may consume sequence values without changing existing IDs.
+
+Normal crawl_page() calls check Redis DB 0. The explicit refresh mode bypasses that check for one validated URL only. URL validation, redirect rules and fetch limits still apply. It does not empty the set or enqueue descendants. Invalid or failed refreshes fail the command. Existing whole-batch fresh-start behavior is unchanged. Page and edge operations share the Phase 1 transaction. Redis SADD follows commit. A failed marker or persistence operation propagates and prevents that Kafka offset from being acknowledged.
+
+### B06 — Directed links
+
+**Cause.** save_links() appended every anchor. Both legacy columns were nullable with no key. compute_pagerank() counts each incoming and outgoing row, so uneven duplication changes relative weight.
+
+**Policy.** A directed edge is an ordered pair of exact stored text values using deterministic PostgreSQL equality. Reverse edges, fragments, case differences, external targets and self-links are distinct where their strings differ. No URL rewriting or requirement for both endpoints to have been crawled. Historical links are retained when later HTML omits them. Within the first 20 outgoing anchor positions, save_links() deduplicates and sorts targets for consistent lock ordering. The database enforces NOT NULL plus immediate UNIQUE (source_url, target_url). Conflict-safe inserts tolerate duplicate delivery and concurrent writers. No change to the PageRank formula.
+
+**Rollout gate.** create_tables() creates the constrained schema on fresh installs. It refuses the original unconstrained schema before any crawl. It never invokes [003_directed_links.sql](migrations/003_directed_links.sql). Do not deploy the new crawler against an old schema before the separately approved cutover. The existing keyword and AI APIs can remain on their current data, subject to lock contention below.
+
+### Migration and recovery
+
+Only synthetic PostgreSQL 14 instances were inspected or migrated. No user database, storage, public website or live row counts were used. Before any separate deployment approval, inventory a restored clone, including columns, types, collations, keys, indexes, triggers, foreign keys, row-level policies, dependent jobs and database sessions. Check long URLs against PostgreSQL B-tree entry limits. Two long, poorly compressible endpoints can exceed the key limit. Abort on incompatible data or DDL. Never truncate URL keys. Check available disk, temporary sort capacity, WAL, replication lag and maintenance duration.
+
+Read-only inventory for the approved clone:
+
+```sql
+SELECT column_name, data_type, is_nullable, collation_name
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'links';
+SELECT count(*) AS rows,
+       count(*) FILTER (WHERE source_url IS NULL OR target_url IS NULL) AS incomplete,
+       max(octet_length(source_url) + octet_length(target_url)) AS max_pair_bytes
+FROM public.links;
+SELECT count(*) AS distinct_pairs, coalesce(sum(n - 1), 0) AS excess
+FROM (SELECT source_url, target_url, count(*) AS n FROM public.links
+      WHERE source_url IS NOT NULL AND target_url IS NOT NULL
+      GROUP BY source_url, target_url) pairs;
+```
+
+1. Obtain separate owner approval, stop all writers and indexing jobs, and capture a consistent backup including the original schema and incomplete rows. Rehearse restoring it to a separate database and verify row multisets before proceeding. No live approval is implied by this report.
+2. The script requires one transaction, a three-second lock timeout and a 120-second statement timeout. ACCESS EXCLUSIVE blocks reads and writes on links. Budget a maintenance window for stats and PageRank too. It verifies the expected two text columns and deterministic collations. It ranks physical tuples by ctid within the exclusive lock and keeps one per complete directed pair. Null endpoints do not define valid edges and are removed from the active set. The backup is their recovery source. Then it enforces the two NOT NULL attributes and composite key. No background startup migration runs.
+3. Use the automated disposable test below for rehearsal. The migration file's psql invocation requires -X -1 -v ON_ERROR_STOP=1. On an error, roll back the entire transaction. Recheck distinct pairs, reverse edges, row counts and schema. Before resuming writers validate the compatible crawler, recompute PageRank and refresh both indexes.
+4. After commit, dropping the constraint cannot recover deleted rows. Keep writers paused and restore the verified pre-cutover backup into a separate environment, validate with the previous crawler and reconcile any intervening writes before switching. The prior crawler does not handle duplicate conflicts on the new schema.
+
+**Rehearsal results.** The test created an empty fresh table and a separate legacy fixture. Nine legacy rows comprised four distinct complete pairs, three excess duplicates and two incomplete rows. Migration produced four rows including the reverse and fragment-specific edges. A transaction rollback restored all nine rows and the nullable unconstrained schema. Two committed applications each yielded the same four rows and agreed with the fresh column types, nullability and unique constraint. A separate recovery table loaded from the pre-migration snapshot matched all nine rows. This tests SQL rollback and row recovery, not an operational full-database restore.
+
+### Indexing and replay evidence
+
+- Repeated directed-link fixture fell from seven rows to three. Redis failure replay fell from two copies to one. Twelve concurrent writes through three threads preserved one copy per directed pair. The update rollback test retained the original page and edges. The first PageRank iteration for the two equal destinations returned 0.575 each. The test uses real indexer/indexer.py compute_pagerank() with PostgreSQL and stubs for unrelated NLTK and Elasticsearch startup.
+- [ci/fixtures.yml](ci/fixtures.yml) uses real Kafka and Redis with synthetic HTML. Forced link failure left zero pages and no offset. Injected SADD failure after commit left one page and one edge with no offset or visited marker. The next consumer replayed the same message, preserved ID and timestamp, marked visited, retained one edge and committed offset one. This verifies idempotent database effects for repeated input. Redis, PostgreSQL and Kafka still have no distributed atomic commit. A crash after marking visited can interrupt child publication.
+- [ci/verify_freshness.sh](ci/verify_freshness.sh) uses the production batch indexer and ingestion command. Elasticsearch web-pages kept the PostgreSQL ID and one document. The protected search returned the replacement term quartz and no longer matched cobalt. A real MCP SDK stdio get_document call returned the current title and text.
+- [sync.py](agent_service/app/ingestion/sync.py) and [store.py](agent_service/app/ingestion/store.py) retain the deterministic collection/page/chunk UUID. Identical payload fingerprints skip processing. A changed payload with an unchanged text hash updates metadata only. That count is a subset of changed. A missing text hash falls back to embedding. Title text included in the captured HTML may also alter the embedded text. A changed passage uses the existing FastEmbed upsert. Cleanup removes obsolete managed points only after a complete usable snapshot and successful writes.
+- A long synthetic document yielded four real Qdrant points. Shortening it replaced one and removed three. A repeat found one unchanged and zero changed or stale. A direct exact count returned one. The LangChain pipeline retrieved the current passage through real FastEmbed and Qdrant, passed it to a deterministic generation stub and validated its quote, point ID, page ID and title. No evidence threshold was changed. This is not a live LLM quality evaluation.
+
+### Ordering and cache limits
+
+Recrawling updates PostgreSQL only. Explicit indexing jobs are still required. Run one approved refresh, then one indexer, then one complete vector export and sync. For a separately approved, migrated environment with running dependencies, the one-URL command is `docker compose --profile batch run --rm --no-deps crawler python crawler.py refresh "$APPROVED_URL"`. The follow-up commands are `docker compose --profile batch run --rm --no-deps indexer`, `bash agent_service/ingest.sh --dry-run` and `bash agent_service/ingest.sh` with AI_PROJECT set to the intended agent project. These are operational instructions only. No external crawl was performed.
+
+A new job started later reads current PostgreSQL state. An earlier in-flight fetch, overlapping indexer or delayed exported snapshot can overwrite newer state. The vector file lock covers one agent container during processing, not capture or replicas. Elasticsearch writes use IDs without source-version checks. Serialize refresh, snapshot and indexing jobs, never replay old exports, and rerun both jobs from current storage after overlap or interruption. Failed sync batches may be partially visible. Old Phase 2 search-v2 cache entries can survive for 300 seconds after a successful refresh. Verify immediately via protected uncached search, then verify public search after TTL. No shared cache flush or event-driven synchronization was introduced.
+
+### Reproduction commands
+
+Use Bash from the repository root with Docker Compose, a Python environment containing tests/requirements.txt and Chromium installed. Reserve local ports 13000, 18000 and 18001. Run the dedicated migration fixture rather than pointing a migration at an existing database.
+
+```bash
+python -m pip check
+SEARCHX_TEST_POSTGRES=1 python -m pytest -q tests/test_stabilization_freshness.py
+python -m pytest -q tests/test_day2.py
+SEARCHX_TEST_POSTGRES=1 python -m pytest -q tests/test_stabilization_freshness.py -k links_migration
+RUN_BROWSER=1 bash ci/verify.sh
+git diff --check
+```
+
+[Phase 3 regression tests](tests/test_stabilization_freshness.py) use the Phase 1 disposable database fixture with generated credentials and tmpfs. [Embedding tests](tests/test_day2.py) include a no-encoder assertion. [ci/verify.sh](ci/verify.sh) disables Compose .env loading, generates a unique project and ephemeral tokens, builds the images, exercises Kafka, runs the complete suite with real storage opt-ins and browser targets, rehearses AI outage recovery and runs the freshness script. It stops its own project and retains its volumes. Do not invoke the helper against a user stack.
+
+### Phase 3 acceptance — B05 PASS, B06 PASS locally
+
+On the final rebuilt isolated stack, bash ci/verify.sh returned zero. Full suite including Playwright and Phase 1/2 regressions passed **135 tests in 42.71s with zero skips**. The additional AI-disabled live browser check passed in 0.93s. The eight focused PostgreSQL cases and thirteen ingestion cases also passed separately. Real Qdrant reported one metadata-only update and returned the revised title. The encoder rejection check used a mock. The script stopped both test stacks across runs and kept their volumes. No production migration approval, live model quality claim or hosted workflow result is implied.
