@@ -1,0 +1,135 @@
+{
+  "ingestion": {
+    "pages": 4,
+    "skipped": 0,
+    "chunks": 8,
+    "unchanged": 0,
+    "changed": 8,
+    "stale": 0,
+    "metadata_only": 0
+  },
+  "rows": [
+    {
+      "expected": "answered",
+      "status": "answered",
+      "found_at_5": [
+        true
+      ],
+      "chunks": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          0
+        ]
+      ],
+      "correct": true
+    },
+    {
+      "expected": "answered",
+      "status": "answered",
+      "found_at_5": [
+        true
+      ],
+      "chunks": [
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          3,
+          0
+        ]
+      ],
+      "correct": true
+    },
+    {
+      "expected": "answered",
+      "status": "answered",
+      "found_at_5": [
+        true,
+        true
+      ],
+      "chunks": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          0
+        ]
+      ],
+      "correct": true
+    },
+    {
+      "expected": "insufficient_evidence",
+      "status": "insufficient_evidence",
+      "found_at_5": [
+        true,
+        true
+      ],
+      "chunks": [
+        [
+          3,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "correct": true
+    }
+  ]
+}

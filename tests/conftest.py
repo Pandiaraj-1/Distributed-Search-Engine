@@ -39,13 +39,14 @@ def api(mcp_headers):
         cache = {}
         module.r.get.side_effect = cache.get
         module.r.setex.side_effect = lambda key, ttl, data: cache.update({key: data})
-        module.r.zrevrangebyscore.return_value = [b"python"]
-        module.r.zscore.return_value = 2
         module.r.dbsize.return_value = 1
-        module.cursor.fetchone.side_effect = [(12,), (20,), ("first", "last")]
+        connect.return_value.closed = 0
+        cursor = connect.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [(12,), (20,), ("first", "last")]
         module.es.indices.stats.return_value = {"_all": {"total": {"docs": {"count": 12}}}}
 
-        def search(index, body):
+        def search(index, body=None, **options):
+            body = body or options
             assert index == "web-pages"
             hits = [
                 {"_id": str(i + 1), "_score": 2, "_source": {
@@ -60,4 +61,6 @@ def api(mcp_headers):
         module.es.search.side_effect = search
         with TestClient(module.app, headers=mcp_headers) as client:
             client.legacy = module
+            client.db_cursor = cursor
+            client.cursor_context = connect.return_value.cursor.return_value
             yield client

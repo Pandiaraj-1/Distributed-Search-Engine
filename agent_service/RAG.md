@@ -2,7 +2,7 @@
 
 **Authentication required.** Define the Bash function `ai_header` from [SECURITY.md](../SECURITY.md) in this shell before running the examples. The AI token is separate from provider credentials.
 
-The isolated agent accepts `POST /api/ai/ask` on port 8001. Send requests directly to the agent. The legacy Nginx /api/ proxy still points at the keyword API. Keyword search on port 8000 has no dependency on LangChain, Qdrant or an LLM. No frontend change is required.
+The isolated agent accepts `POST /api/ai/ask` on port 8001. CLI clients can use the direct loopback agent port. Browser clients use the same-origin Nginx /api/ai/ask route. Keyword search on port 8000 has no dependency on LangChain, Qdrant or an LLM.
 
 ## Enable generation
 
@@ -33,7 +33,8 @@ Choose a model available to your account that supports JSON mode and max_complet
 From the repository root, apply configuration only to the optional services:
 
 ```bash
-docker compose -p searchx-day1 --profile ai up -d --build --wait agent_service
+# When using the separate agent with the web UI, first set SEARCHX_AGENT_NETWORK as in DEPLOYMENT.md at the repository root.
+docker compose -p searchx-day1 -f docker-compose.yml -f docker-compose.agent-network.yml --profile ai up -d --build --wait agent_service
 ai_header | curl -fsS -H @- http://127.0.0.1:8001/ai/health
 ai_header | curl -sS -H @- http://127.0.0.1:8001/api/ai/ask \
   -H 'Content-Type: application/json' \
@@ -49,6 +50,8 @@ Health checks Qdrant readiness only. To disable generation, clear LLM_PROVIDER a
 3. **Select evidence.** Discard scores below RAG_MIN_SCORE (default 0.5, valid range −1 to 1). This starting threshold is uncalibrated. Drop text shorter than eight characters. Send up to 3,000 characters per passage and 12,000 total. Empty evidence bypasses generation.
 4. **Generate.** A LangChain ChatPromptTemplate places instructions in the system message. The human message holds JSON with the question and numbered text only. Treat the corpus as untrusted. A RunnableLambda invokes the [configured provider](app/rag/providers.py) once with a 768-token output budget. There are no tools or autonomous actions.
 5. **Verify.** A second runnable parses up to six structured claims. Each must identify an in-range passage and quote 8–400 characters verbatim from the exact excerpt supplied. The server creates inline citation labels and resolves page, chunk, title and URL from that request's retrieved records. An invalid claim rejects the whole draft. Numbers in the answer follow claim order, so one chunk can support multiple citations.
+
+Phase 6B requires a complete English sentence ending in a period. The verifier renders the original cited text. It accepts an exact copy or a narrow terminal frequency equivalence. Free paraphrases generally abstain. A conservative veto checks obvious conflicts, question anchors, requested attributes and compound coverage. Any rejected claim or verification exception rejects the entire draft. These heuristics can miss incomplete answers or reject good ones. Neither passage truth nor general entailment is guaranteed. The minimum score stays at 0.5 by default. Diagnostic audit events contain fixed reason codes only. Public response fields and HTTP status handling are unchanged. See [measured limitations](../RAG_DIAGNOSIS.md#phase-6b-local-generation).
 6. **Respond.** A successful response contains status, answer and citations. Each citation has source_id, page_id, chunk_id, chunk_index, title, url and quote. Render strings as plain text. Use only the returned citations array for links.
 
 The checks establish provenance and quote membership. They cannot prove a generated paraphrase follows logically from its quote. Review grounding quality separately. Bearer authentication is shared by role, without per-user accounts. Only index approved public data, keep loopback binding and avoid sending private questions to hosted providers.
@@ -75,3 +78,13 @@ python -m pytest -q tests/test_day3.py
 ```
 
 The tests mock retrieval and generation or intercept provider HTTP calls. They require no model credentials or live vector database. The full browser and live keyword regression commands are in [PROGRESS.md](../PROGRESS.md).
+
+## Phase 6B.2 — compound questions
+
+The [coverage module](app/rag/coverage.py) identifies English question parts and checks for distinguishing subjects and requested attributes in verified sentences. The pipeline can perform one local repair using only complete sentences from already selected passages. It never calls the provider again or changes authentication, evidence thresholds or the response schema. A repair must pass all grounding checks again. The same RAG_TIMEOUT_SECONDS deadline covers the operation. Recovery audit events report only fixed reasons, success, elapsed milliseconds and zero added tokens. A diagnostic rejection may precede a successful recovery. Treat completeness as a best-effort guard.
+
+## Phase 6B.3 — long evidence
+
+The ask pipeline fetches max(5, top_k) candidates, bounded at eight. The semantic endpoint itself is unchanged. Requests for fewer than five passages can select complete sentences when eligible passages exceed 400 characters. The selector cycles through requested components, ranks by shared terms with length normalization and cosine as a tie-breaker, and returns at most top_k excerpts of at most 400 characters. It skips leading fragments of later chunks. Short passages, wider requests and empty candidate sets retain the bounded whole-passage path. Score, global and per-passage limits still apply.
+
+The verifier checks exact quote membership, original chunk identity, statement shape, relevance and coverage. Accepted answers receive an additional check against original eligible passages. A short prompt cannot bypass the original-pool conflict check. Rule-based polarity, quantities and attribute signals are incomplete. In the frozen evaluation the system failed to resolve two different departure times. Never rely on the answer without reading the cited documents. The API response, access controls and maximum one local repair are unchanged.

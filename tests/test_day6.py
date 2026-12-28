@@ -119,7 +119,7 @@ def browser_page(api, replay, ai_headers):
                     return route.fulfill(status=503, headers=cors)
                 response = api.get(path + "?" + url.query)
                 return route.fulfill(status=response.status_code, json=response.json(), headers=cors)
-            if url.netloc == urlsplit(frontend).netloc:
+            if url.netloc == urlsplit(frontend).netloc and url.path != ASK:
                 return route.continue_()
             if url.path != ASK:
                 return route.abort()

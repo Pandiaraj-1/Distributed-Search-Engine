@@ -101,7 +101,7 @@ class Boundary:
                 status = message["status"]
                 headers = message["headers"]
                 headers.append((b"x-request-id", rid.encode()))
-                if protected:
+                if protected or (not self.agent and path in ("/search", "/autocomplete", "/stats", "/health/live", "/health/ready")):
                     headers.append((b"cache-control", b"no-store"))
                 if origin in self.origins and not any(k == b"access-control-allow-origin" for k, _ in headers):
                     headers.extend([(b"access-control-allow-origin", origin.encode()),
@@ -131,7 +131,7 @@ class Boundary:
                     return await reject(denial if self.admit("denied", 120) else 429)
                 if scope["query_string"] and self.agent:
                     return await reject(422)
-            health = self.agent and path == "/ai/health"
+            health = path == "/ai/health" if self.agent else path in ("/health/live", "/health/ready")
             group = "health" if health else "ai" if self.agent else "search"
             if not self.admit(group, {"health": 60, "ai": 60, "search": 600}[group]):
                 return await reject(429)

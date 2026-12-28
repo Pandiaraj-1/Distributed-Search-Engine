@@ -1,6 +1,6 @@
 # SearchX AI progress
 
-**Current stage:** Day 7 local checks passed. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
+**Current stage:** Phase 6B.3 complete on fix/searchx-stabilization. Production acceptance blocked on contradictory values, a recovery regression, limited public answer quality and independent review. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
 
 Branch at inspection was `feature/searchx-ai`. See [PLAN.md](PLAN.md) for scope and acceptance checks and [AGENTS.md](AGENTS.md) for repository rules.
 
@@ -141,3 +141,108 @@ After each milestone, record the date, changed paths, exact commands, test outco
 - Full local Pytest and Chromium suite passed 91 tests in 13.40 seconds. The isolated CI script passed 30 enabled tests and one AI-disabled browser check. Qdrant recovery retained the fixture. No live infrastructure recreation.
 - Five live questions yielded keyword hit@5 of 60%, semantic hit@5 of 100%, one supported citation and four abstentions. Seven explicit MCP routing outcomes matched expectations.
 - Hosted CI, live port migration, credential rotation and broader quality measurement remain open.
+
+## Stabilization Phase 1 — B02, B03 and B04
+
+Local acceptance **PASS**. [Implementation report and commands](BUG_REPORT.md). Only the approved database and persistence boundaries changed. Shared searchx_db uses the existing psycopg2-binary 2.9.11. No user volume access, migration, deployment or Git publication.
+
+- Initial regression run against 2c96530 failed all seven cases. Real PostgreSQL retained a page after its link failure. The first seven passed after implementation.
+- Expanded focused run with SEARCHX_TEST_POSTGRES=1 passed 10 in 4.03 seconds. Nine mock cases and one disposable PostgreSQL 14 case covered interleaving, atomicity, saturation, rollback, retry, shutdown and broken connections. Two new mock tests initially lacked a test password and were corrected to use the ephemeral credential fixture.
+- First full run had 97 passes and one CORS failure caused by passing the isolated frontend origin into the default-origin test. Kept the container origin intact and unset SEARCHX_ORIGINS only for the test process. No CORS application change.
+- Fresh project searchx-check-8f8826456fdb built frontend, search_api, crawler and indexer. Real Kafka redelivery and Redis marker ordering passed with synthetic HTML. Indexer exited zero. All 101 tests passed in 17.33 seconds with no skips, including Chromium and live keyword search without the AI profile running in that stack. Both temporary Compose stacks stopped. Volumes retained.
+- pip check, Compose validation and git diff --check passed. Hosted CI and prolonged stress testing remain unverified. Other stabilization phases are pending approval.
+
+## Stabilization Phase 2 — B01
+
+**PASS locally.** Baseline 207971e. [Design, evidence and commands](BUG_REPORT.md#phase-2--b01-pagination). The six-document regression failed before implementation with [2, 0], [2, 3], [4, 5]. The fixed order is [2, 0], [1, 3], [4, 5]. Global ranking and URL deduplication precede slicing. The visible seven-button range now moves through the available pages.
+
+- 23 focused API tests passed. A separate three-shard Elasticsearch 8.7.0 test passed. Its initial run identified a deprecated body argument, replaced with named arguments and retested.
+- Isolated Compose project searchx-check-f0468a396086 built frontend, API, crawler and indexer. Kafka redelivery and indexing passed. The complete suite passed 126 tests in 30.46 seconds without skips, including PostgreSQL, all Phase 1 cases, Chromium and live keyword search.
+- Real Elasticsearch returned 134 safe unique winners from 137 synthetic hits at both tested sizes. Median uncached latency was approximately 11.74 ms across 18 sequential local TestClient requests with mocked Redis. No production performance claim.
+- pip check, bash -n ci/verify.sh and git diff --check passed. No mapping migration, RAG edits, user volume access or deployment. The test stack stopped with volumes retained. Hosted CI remains unverified. Phase 3 is pending approval.
+
+## Stabilization Phase 3 — B05 and B06
+
+[Detailed report](BUG_REPORT.md#phase-3--pre-fix-reproduction-at-4bcbb4a). Baseline 4bcbb4a. The five pre-fix behaviors were reproduced before production edits. The initial PageRank test harness needed a corrected module path.
+
+- Focused PostgreSQL suite passed 8 tests in 12.80s. Repeated crawling produced three distinct edges instead of seven rows. One Redis failure replay retained one instead of two copies. One iteration gave 0.575 for both destinations. The nine-row migration fixture produced four directed pairs, matched fresh schema, survived two committed applications and recovered all nine original rows on rollback.
+- Day 2 ingestion suite passed 13 tests including the metadata-only no-encoder check. No evidence thresholds changed. pip check, shell syntax checks and git diff --check passed.
+- First isolated run searchx-check-d92b72f447ab passed 135 tests in 41.37s. Rebuilt searchx-check-f8d879ad1025 with final crawler and agent changes. Full Pytest and Chromium verification passed 135 tests in 42.71s with zero skips. The live keyword browser probe also passed with AI stopped in 0.93s. These reruns are not additional unique cases.
+- The complete run uses bash ci/verify.sh with a temporary test environment. WSL used /tmp/searchx-review/bin/activate, LD_LIBRARY_PATH=$VIRTUAL_ENV/libs/usr/lib/x86_64-linux-gnu and PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64. Freshness checks use synthetic HTML and real PostgreSQL, Redis, Kafka, Elasticsearch, FastEmbed, Qdrant and MCP stdio. Failure injection and answer generation are mocked.
+- Final isolated script exited zero. Qdrant went from four chunks to one, removed three stale points, skipped an identical rerun and applied one title-only metadata update. Elasticsearch, MCP and RAG citation checks passed. Both isolated stacks were stopped with volumes retained. No user database migration, external crawl or hosted CI run. Phase 4 is pending approval.
+
+## Stabilization Phase 4 — B07 and B10
+
+Baseline e9d1feb. [Privacy policy, test evidence and operator runbook](BUG_REPORT.md#phase-4--b07-and-b10). Scope covers public keyword accounting, history isolation and cache minimization only.
+
+- Four failing pre-fix cases showed two increments for six successful requests, cross-client autocomplete disclosure, public stats disclosure and disclosure of a synthetic legacy member with a score of one million.
+- The final focused suite passed 12 tests in 15.30s. Eight cases used temporary Redis with mocked search infrastructure. The other four exercised rejection, authorization, logging, vocabulary fallback and ambiguous write behavior with mocks. A real connection refusal followed by a switch back to the healthy fixture verified the degraded search path.
+- On searchx-check-42d6fc4e762e, a live proxy probe with AI stopped verified two misses plus four hits gave six Redis increments, two-client history isolation, sanitized validation errors and no synthetic marker in the sampled frontend and API logs. The complete suite passed 147 tests in 54.36s with zero skips, including Playwright and all prior phases.
+- Reproduction used /tmp/searchx-review/bin/activate with LD_LIBRARY_PATH=$VIRTUAL_ENV/libs/usr/lib/x86_64-linux-gnu, PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 and bash ci/verify.sh. The script enabled SEARCHX_TEST_REDIS=1 alongside the existing PostgreSQL, Elasticsearch and browser targets.
+- Local acceptance PASS. The AI-disabled live Chromium rerun passed in 1.04s. Docker verification exited zero including Kafka replay, restoration, MCP and vector freshness. No user data cleanup or migration performed. Hosted CI remains unverified. Phase 5 is pending approval.
+
+## Phase 5 — B08 and B09 — PASS
+
+At 3841c31 all four new reproductions failed in 1.59 s. The production browser used its own loopback port 8001 even with AGENT_PORT=18001. The original root health probe stayed green during simulated storage loss. After implementation all four passed and the expanded focused suite passed 9 tests in 1.61 s.
+
+### Routing and authorization
+
+AiSearch uses same-origin POST /api/ai/ask. Nginx resolves searchx-agent.invalid:8001 on demand with a two-second DNS cache. Only this exact path forwards the AI bearer. The development proxy accepts only a numeric trusted loopback port. A separate Compose project must join the web project's trusted agent_http network using docker-compose.agent-network.yml. See frontend/README.md for timeout settings and README.md for installation.
+
+In disposable project searchx-check-48878a9c24e6 Chromium used searchx.test:13000 mapped locally, with the agent published at 18001. Without AI, and again after stopping it, AI returned 503 and Web Search worked. Both enabled and restored runs reached the real agent via Nginx and produced a validated Python citation using Qdrant and a synthetic Ollama provider. The provider checked that no user Authorization header arrived. Missing bearer returned 401, wrong role 403, destination query 400, unknown AI path 404 and disallowed origin 403. Sampled logs passed the synthetic credential check.
+
+The independent split-project run on ports 23000/28000/28001 rejected missing network configuration. It passed the keyword check, anonymous 401 and authenticated request validation 422. The Node harness passed default 8001, alternate 18001 and invalid destination checks.
+
+### Dependency transitions
+
+GET /health/live returned 200 during outages. GET /health/ready returned status and three dependency booleans. The API and Nginx Compose probes use readiness every five seconds with three retries, ten seconds of startup grace and a four-second container timeout. PostgreSQL supports document lookup and stats. Elasticsearch supports uncached search. Redis cache and analytics are optional. AI, Kafka and batch jobs are outside this check.
+
+| Disposable condition | HTTP and status | Observed elapsed | Restored 200 |
+|---|---|---:|---:|
+| Empty storage | 200 ready | 6 ms | — |
+| PostgreSQL stopped | 503 unavailable | 13 ms | 3 ms |
+| Elasticsearch stopped | 503 unavailable | 2003 ms | 3 ms |
+| Redis stopped | 200 degraded | 2003 ms | 5 ms |
+
+These are individual samples. Required failures changed Compose health and recovery needed no API restart. No idle PostgreSQL transactions remained at inspection. The Phase 1 transaction context releases SELECT 1 checkouts. Concurrent checks share one pending task per dependency per process and wait up to two seconds. A slow native call can finish later. Cluster health and connectivity do not verify schema, index contents or every endpoint.
+
+### Verification
+
+The isolated runner exited zero. Full pytest including integrations and Playwright passed 156 tests in 66.33 s with zero skipped. The separate AI-disabled live rerun passed one test in 1.20 s. Counts overlap. Earlier privacy, pagination, Kafka replay and freshness checks passed. Compose configuration, shell syntax and pip check passed.
+
+From the repository root with the project test environment active, Chromium installed and Docker available, run
+
+~~~bash
+docker compose --profile ai --profile batch config -q
+bash ci/verify.sh
+bash ci/verify_split.sh
+docker run --rm --network none -v "$PWD/frontend/src/setupProxy.js:/frontend/src/setupProxy.js:ro" -v "$PWD/ci/verify_dev_proxy.js:/ci/verify_dev_proxy.js:ro" node:18-alpine node /ci/verify_dev_proxy.js
+~~~
+
+The runners create isolated projects and stop them without deleting volumes. Hosted CI, sustained load, a complete npm start session and public TLS termination were not exercised. Use HTTPS for remote access, configure exact origins and restrict the shared Docker network to trusted services. Internal HTTP relies on network trust. No Phase 5 release blocker observed in the tested setup.
+
+## Phase 6B — B11 controlled grounding
+
+The initial B11 tests reproduced 17 failures and 2 passes before implementation. The [frozen candidate](evaluation/phase6b.freeze) passed 28 grounding tests. Full verification in searchx-check-4685abec07b4 passed 188 tests in 62.17 s with no skips or deselections. The separate AI-disabled browser rerun passed in 1.02 s. The runner exercised real PostgreSQL, Elasticsearch, Redis, Kafka, Qdrant, MCP and Chromium, including AI absence, startup, stop and restoration. Migration SQL ran only in the existing random postgres:14 fixture, with a temporary data filesystem and a randomly published loopback port. No existing database or data volume was attached.
+
+Docker's default address pool was exhausted during Phase 6A. For this run a temporary archive of fc43870 plus the production and regression changes used unused subnets 10.233.61.0/24 through 10.233.63.0/24 for default, ai_private and agent_http. Only the temporary fixture YAML changed. No network or volume cleanup was performed.
+
+The [live synthetic evaluation](RAG_DIAGNOSIS.md#phase-6b-local-generation) used local Gemma and frozen retrieval. Correct abstention rose from 12/20 to 20/20. Answerable coverage fell from 29/30 to 23/30. Held-out multi-10 was incomplete. Production approval remains blocked. Phase 7 has not started.
+
+## Phase 6B.2 — B12 and B13
+
+At 3312ac8 all three prior frozen checksums matched. Initial regression 5 failed and 8 passed. Full isolated run searchx-check-dcd7a09b36bf exited zero with 207 passing tests in 74.90 s, no skips or deselections, including all 188 previous cases and 19 new cases. The separate AI-disabled Playwright rerun passed in 18.77 s. Browser proxy restoration, Kafka replay, MCP, Redis privacy, health transitions, freshness and Qdrant checks passed. The migration fixture uses a dedicated random postgres:14 container with tmpfs and a random loopback port. No migration ran on existing storage.
+
+The Docker address review found previous allocations in 10.233.51–53 and 61–63. An isolated temporary archive with candidate files used 10.233.71.0/24 through 10.233.73.0/24 for the three Compose networks. No existing networks or volumes were removed. The independent fresh retrieval runs used an isolated network-disabled Qdrant namespace.
+
+See [paired results and release blockers](RAG_DIAGNOSIS.md#phase-6b2). The seven previously lost development answers were recovered. The twenty-two new questions showed no improvement in answer outcomes. Phase 7 has not started.
+
+## Phase 6B.3 — final planned optimization
+
+Verified the 1ab6bfb historical manifests before editing. No historical measurements were modified. The 22 previously exposed cases were used for diagnostic comparisons only. Measured 110 local selections, 22 diagnostic candidate runs and 40 paired final runs. The two final arms had identical retrieval pools for all 20 distinct new questions. Production and final fixture checksums passed after evaluation. See [diagnosis and detailed tables](RAG_DIAGNOSIS.md#phase-6b3--diagnostic-replay).
+
+Docker Desktop startup initially required explicit authorization because containers might restart. After approval the daemon was available. A registry TLS timeout resolved after pulling the pinned base tag. The isolated baseline project searchx-check-add07355ad14 passed all 207 tests in 60.62 seconds. The candidate project searchx-check-eb79ae7f7fad passed **230 tests in 57.19 seconds, zero skips and zero deselections**, including 23 new tests. The separate AI-disabled Playwright rerun passed in 1.01 seconds. Browser routing, AI absence, startup, stop, restoration, privacy, health transitions, Kafka redelivery, MCP, PostgreSQL, Elasticsearch, Redis, FastEmbed, Qdrant and document freshness checks passed. Both isolated runners exited zero. Browser and freshness checks use a stub generator. Quality measurements use the real local provider.
+
+For the regression runs, temporary archives used explicit unused Compose subnets 10.233.91–93 and 10.233.81–83 respectively, each /24. Only temporary fixtures supplied the subnet overrides. Migration tests used the dedicated random postgres:14 tmpfs fixture on a random loopback port. No existing database migration, network pruning, volume deletion, commit or push. The isolated project containers were stopped and the dedicated local Ollama process was stopped.
+
+Release decision remains BLOCKED. The final candidate gained two strict answers but still failed the conflicting time case. Development multi-02 regressed. A portfolio demonstration should label AI experimental, include inspection of original evidence and explicitly show known failures. No additional optimization or release phase was initiated.

@@ -30,20 +30,24 @@ class VectorStore:
             raise ValueError("Incompatible Qdrant collection")
         return True
 
-    def fingerprints(self) -> Iterator[tuple[str, str]]:
+    def fingerprints(self) -> Iterator[tuple[str, tuple[str, str | None]]]:
         offset = None
         while True:
             result = self.request("POST", "/points/scroll", limit=256, offset=offset,
-                                  with_payload=["fingerprint"], with_vector=False)
+                                  with_payload=["fingerprint", "content_hash"], with_vector=False)
             for point in result["points"]:
                 if "fingerprint" in point["payload"]:
-                    yield point["id"], point["payload"]["fingerprint"]
+                    payload = point["payload"]
+                    yield point["id"], (payload["fingerprint"], payload.get("content_hash"))
             offset = result["next_page_offset"]
             if offset is None:
                 return
 
     def upsert(self, points: list[dict]) -> None:
         self.request("PUT", "/points?wait=true", points=points)
+
+    def replace_payload(self, point_id: str, payload: dict) -> None:
+        self.request("PUT", "/points/payload?wait=true", points=[point_id], payload=payload)
 
     def delete_stale(self, ids: list[str]) -> None:
         self.request("POST", "/points/delete?wait=true", points=ids)

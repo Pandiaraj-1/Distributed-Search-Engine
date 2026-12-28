@@ -25,7 +25,11 @@ class MemoryStore:
         return True
 
     def fingerprints(self):
-        return [(key, p["payload"]["fingerprint"]) for key, p in self.points.items()]
+        return [(key, (p["payload"]["fingerprint"], p["payload"]["content_hash"]))
+                for key, p in self.points.items()]
+
+    def replace_payload(self, point_id, payload):
+        self.points[point_id]["payload"] = payload
 
     def upsert(self, points):
         self.points.update({p["id"]: p for p in points})
@@ -141,3 +145,15 @@ def test_search_collapses_duplicate_passages():
     with httpx.Client(transport=transport) as client:
         results = VectorStore(client).search([1.0], 2)
     assert [r["score"] for r in results] == [0.95, 0.8]
+
+def test_metadata_update_preserves_vectors():
+    store = MemoryStore()
+    run(store, [page()])
+    revised = page().model_copy(update={"title": "New title"})
+    encoder = Mock(side_effect=AssertionError("metadata-only changes must not embed"))
+    assert run(store, [revised], dry=True, encode=encoder)["metadata_only"] == 2
+    assert all(p["payload"]["title"] == "Example" for p in store.points.values())
+    assert run(store, [revised], encode=encoder)["metadata_only"] == 2
+    assert all(p["payload"]["title"] == "New title" for p in store.points.values())
+    assert run(store, [revised], encode=encoder)["unchanged"] == 2
+    encoder.assert_not_called()

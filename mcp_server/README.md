@@ -14,7 +14,8 @@ python -m pip install -r mcp_server/requirements.txt
 # Update just the keyword API with the two read-only routes, if needed.
 docker compose up -d --build --no-deps search_api
 # Use the existing AI project to retain the vector volume.
-docker compose -p searchx-day1 --profile ai up -d --wait agent_service
+# When using the separate agent with the web UI, first set SEARCHX_AGENT_NETWORK as in DEPLOYMENT.md at the repository root.
+docker compose -p searchx-day1 -f docker-compose.yml -f docker-compose.agent-network.yml --profile ai up -d --wait agent_service
 
 # The trusted launcher grants only these operations. See ../SECURITY.md.
 export SEARCHX_MCP_TOKEN="$(sed -n 's/^SEARCHX_MCP_TOKEN=//p' .env)"
