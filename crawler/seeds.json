@@ -1,0 +1,92 @@
+{
+  "general": [
+    200,
+    "Knowledge",
+    "Culture",
+    "Food",
+    "Art",
+    "Music",
+    "Sport",
+    "Literature",
+    "Philosophy",
+    "Society",
+    "Economics",
+    "Health",
+    "Environment"
+  ],
+  "programming": [
+    150,
+    "Python_(programming_language)",
+    "Web_development",
+    "JavaScript",
+    "C_(programming_language)",
+    "Software_engineering",
+    "HTML",
+    "CSS",
+    "Computer_programming"
+  ],
+  "science": [
+    150,
+    "Science",
+    "Astronomy",
+    "Physics",
+    "Biology",
+    "Chemistry",
+    "Space_exploration",
+    "Solar_System",
+    "Earth_science"
+  ],
+  "technology": [
+    100,
+    "Computer_science",
+    "Technology",
+    "Computer_network",
+    "Operating_system",
+    "Database",
+    "Algorithm",
+    "Data_structure",
+    "Internet"
+  ],
+  "ai": [
+    100,
+    "Artificial_intelligence",
+    "Machine_learning",
+    "Deep_learning",
+    "Computer_vision",
+    "Natural_language_processing",
+    "Robotics",
+    "Reinforcement_learning"
+  ],
+  "history": [
+    100,
+    "History",
+    "Geography",
+    "World_history",
+    "Ancient_history",
+    "Europe",
+    "Africa",
+    "Asia",
+    "Americas"
+  ],
+  "education": [
+    100,
+    "Mathematics",
+    "Education",
+    "Geometry",
+    "Algebra",
+    "Calculus",
+    "Statistics",
+    "Probability",
+    "Number_theory"
+  ],
+  "india": [
+    100,
+    "India",
+    "History_of_India",
+    "Geography_of_India",
+    "Economy_of_India",
+    "Culture_of_India",
+    "Government_of_India",
+    "Constitution_of_India"
+  ]
+}

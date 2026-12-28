@@ -54,6 +54,25 @@ docker compose stop
 
 Open http://localhost:3000 while running. Empty storage can be ready. [Deployment](DEPLOYMENT.md) covers batch permissions, AI profiles, Ollama, ingestion, authenticated POST examples, port overrides and troubleshooting. See [.env.example](.env.example) for configuration names.
 
+## Incremental crawling and indexing
+
+Start with [Stage A and the source policy](DEPLOYMENT.md#incremental-dataset-expansion). The default and current final target is 1,000 normalized URLs, including existing pages. Use either the fresh unique constraint or the verified legacy edge guard. The following commands assume cleared preflight checks. Verify each stage before continuing.
+
+```bash
+bash crawler/status.sh 1000
+bash crawler/batch.sh build
+bash crawler/batch.sh broker
+bash crawler/batch.sh crawl --target 1000
+bash crawler/batch.sh index
+bash agent_service/ingest.sh --dry-run
+# Check skipped and stale counts before applying
+bash agent_service/ingest.sh
+bash crawler/status.sh 1000
+bash crawler/batch.sh stop
+```
+
+The verified local run reached 1,000 distinct URL identities after removing fragments. It retained 47 historical variants, so the UI counts 1,047 page records. Elasticsearch and Qdrant covered those same 1,047 IDs, with 4,506 vector chunks. These data are local and excluded from Git. An empty checkout needs its own crawl. On this corpus Gemma answered one of eight topic probes with the UI's two-passage setting. More indexed pages do not guarantee an answer. See [seed weights](crawler/seeds.json) and the deployment guide for resume and monitoring commands.
+
 ## Tests and evaluation
 
 ```bash

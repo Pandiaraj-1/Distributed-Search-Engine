@@ -76,7 +76,7 @@ def create_tables() -> None:
         # CREATE IF NOT EXISTS cannot upgrade legacy tables. Never clean up
         # historical rows implicitly during a crawler startup.
         cursor.execute("""
-            SELECT EXISTS (
+            SELECT (EXISTS (
                 SELECT FROM pg_constraint
                 WHERE conrelid = 'public.links'::regclass AND contype = 'u'
                   AND NOT condeferrable
@@ -85,10 +85,16 @@ def create_tables() -> None:
                 SELECT count(*) FROM pg_attribute
                 WHERE attrelid = 'public.links'::regclass AND attnotnull
                   AND attname IN ('source_url', 'target_url')
-            ) = 2
+            ) = 2) OR EXISTS (
+                SELECT FROM pg_trigger
+                WHERE tgrelid='public.links'::regclass
+                  AND tgname='searchx_preserve_edges' AND tgenabled IN ('O','A')
+                  AND tgfoid=to_regprocedure('public.searchx_claim_edge()')
+                  AND tgtype=23 AND to_regclass('public.searchx_edge_keys') IS NOT NULL
+            )
         """)
         if not cursor.fetchone()[0]:
-            log.error("Review links schema and migration 003 before crawling")
+            log.error("Missing directed edge guard. Review schema before crawling")
             raise CrawlFailure("Directed link constraint missing")
 
 
@@ -102,7 +108,7 @@ def save_links(cur: Cursor, source_url: str, target_urls: list[str]) -> None:
     for target in sorted(set(target_urls)):
         cur.execute(
             "INSERT INTO links (source_url, target_url) VALUES (%s, %s) "
-            "ON CONFLICT (source_url, target_url) DO NOTHING",
+            "ON CONFLICT DO NOTHING",
             (source_url, target),
         )
 

@@ -21,10 +21,13 @@ def is_valid_url(url: str) -> bool:
         return False
 
 
-def fetch_html(url: str) -> str | None:
+def fetch_html(url: str, *, expansion: bool = False, robots: bool = False) -> str | None:
     with requests.Session() as client:
         client.trust_env = False
         client.headers["User-Agent"] = "SearchEngineBot/1.0 (Educational Project)"
+        if expansion:
+            client.headers.update({"User-Agent": "SearchXBot/1.0 (+https://github.com/Pandiaraj-1/Distributed-Search-Engine)",
+                                   "Accept-Encoding": "gzip"})
         for _ in range(5):
             if not is_valid_url(url):
                 return None
@@ -37,10 +40,17 @@ def fetch_html(url: str) -> str | None:
             if not addresses:
                 return None
             with client.get(url, timeout=5, stream=True, allow_redirects=False) as response:
+                if expansion:
+                    if response.is_redirect:
+                        return None
+                    if response.status_code in (401, 403, 429, 503):
+                        raise PermissionError("Source blocked or throttled. Pause and review before resuming.")
+                    if response.status_code >= 500:
+                        response.raise_for_status()
                 if response.is_redirect:
                     url = urljoin(url, response.headers["Location"])
                     continue
-                if response.status_code != 200 or "text/html" not in response.headers.get("content-type", ""):
+                if response.status_code != 200 or ("text/plain" if robots else "text/html") not in response.headers.get("content-type", ""):
                     return None
                 body = bytearray()
                 for part in response.iter_content(65536):

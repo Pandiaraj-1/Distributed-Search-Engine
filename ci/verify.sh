@@ -119,3 +119,4 @@ bash agent_service/ingest.sh --dry-run | grep '"unchanged": 1'
 if [[ "${RUN_BROWSER:-1}" == 1 ]]; then python ci/verify_deployment.py restored; fi
 echo "Rollback and restoration passed"
 bash ci/verify_freshness.sh
+bash ci/verify_expansion.sh
