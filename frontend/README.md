@@ -1,6 +1,6 @@
 # SearchX search modes
 
-The production browser uses relative paths. Nginx sends only POST /api/ai/ask to the optional agent. It keeps keyword /api/ requests on the existing API. See the [deployment guide](../README.md#enable-ai) for same-project and separate-project configurations. Deploy the updated Compose network configuration with the frontend. Changing AGENT_PORT alone never changes the browser destination.
+The production browser uses relative paths. Nginx sends only POST /api/ai/ask to the optional agent. It keeps keyword /api/ requests on the existing API. See the [deployment guide](../DEPLOYMENT.md#enable-ai) for same-project and separate-project configurations. Deploy the updated Compose network configuration with the frontend. Changing AGENT_PORT alone never changes the browser destination.
 
 On Docker the fixed alias searchx-agent.invalid is resolved at request time via Docker DNS with a two-second cache. An absent, starting or restarting agent can briefly yield 503. Retry after readiness. A timeout returns 504. No host-loopback fallback is used. Connect and DNS limits are two seconds each, send timeout is five seconds and read timeout is 126 seconds. The browser retains its 130-second timeout. Nginx forwards the bearer, content type and Origin to the agent and sets a fixed Host. It does not forward cookies or client-supplied forwarding headers on this route. The agent still validates tokens and exact origins.
 

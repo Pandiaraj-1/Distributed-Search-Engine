@@ -33,7 +33,7 @@ Choose a model available to your account that supports JSON mode and max_complet
 From the repository root, apply configuration only to the optional services:
 
 ```bash
-# When using the separate agent with the web UI, first set SEARCHX_AGENT_NETWORK as in the root README.
+# When using the separate agent with the web UI, first set SEARCHX_AGENT_NETWORK as in DEPLOYMENT.md at the repository root.
 docker compose -p searchx-day1 -f docker-compose.yml -f docker-compose.agent-network.yml --profile ai up -d --build --wait agent_service
 ai_header | curl -fsS -H @- http://127.0.0.1:8001/ai/health
 ai_header | curl -sS -H @- http://127.0.0.1:8001/api/ai/ask \

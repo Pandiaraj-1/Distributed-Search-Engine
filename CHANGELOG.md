@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### v2.0.0-beta.1 · proposed experimental portfolio release
+
+- Added [release verification](RELEASE_NOTES.md), a [synthetic walkthrough](DEMO.md) and deployment, architecture and portfolio guides. No runtime changes in Phase 7.
+- Scope is limited to local demonstrations. B7, multi-02, limited public correctness and pending reference review block production.
+
 ### Phase 6B.3 — frozen evidence selection candidate
 
 - Added bounded sentence selection and verification against the original passages, with statement-specific polarity checks and attribute vetoes.

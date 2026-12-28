@@ -1,118 +1,82 @@
-# SearchX
+# SearchX AI · v2.0.0-beta.1
 
-SearchX combines keyword search with optional semantic retrieval and cited answers. Web Search works with the AI services stopped.
+**Experimental portfolio beta for local use.** SearchX crawls documents, ranks keyword matches and optionally answers questions with inspectable sources. The engineering challenge is to keep search available when model infrastructure fails and to show what each answer actually cites.
 
-[Release report](docs/IMPLEMENTATION_REPORT.md) · [Interview notes](docs/INTERVIEW_NOTES.md) · [Progress](PROGRESS.md) · [Security](SECURITY.md)
+[Five-minute demo](DEMO.md) · [Deployment](DEPLOYMENT.md) · [Architecture](ARCHITECTURE.md) · [Release review](RELEASE_NOTES.md) · [Portfolio](PORTFOLIO.md)
 
-## Architecture
+## How it works
 
-- **Default** — React and TypeScript served by Nginx on localhost port 3000. Nginx proxies keyword requests under /api to FastAPI on port 8000. The API uses PostgreSQL 14, Elasticsearch 8.7.0 and Redis.
-- **batch** — ZooKeeper and Kafka carry crawl jobs. The crawler saves pages and links to PostgreSQL. After a successful crawl the indexer computes PageRank and upserts web-pages in Elasticsearch using pages.id as the document ID. Redis caches keyword results for five minutes.
-- **ai** — A read-only PostgreSQL export feeds FastEmbed and Qdrant 1.13.6. The browser posts to /api/ai/ask on its own origin. Nginx resolves the optional agent on a trusted Docker network. LangChain asks the configured provider for an answer using retrieved passages. The service validates citations and can abstain.
-- **Local tooling** — A LangGraph client calls an MCP subprocess over stdio. It uses existing HTTP APIs and runs separately from the browser answer path.
-
-## Install on a fresh machine
-
-Use Linux or WSL, Bash, Python 3.11 and recent Docker Compose with BuildKit, additional build contexts and wait support. Run from the repository root. Allow network access for first builds and model downloads. For an existing installation retain its project names, database credentials and volumes. Read [migration risks](SECURITY.md) before recreating containers.
-
-Generate a private configuration once for **empty storage**. Exclusive creation protects an existing file.
-
-```bash
-umask 077
-python3 - <<'PY'
-from pathlib import Path
-from secrets import token_urlsafe
-with Path(".env").open("x") as out:
-    for name in ("POSTGRES_PASSWORD", "SEARCHX_AI_TOKEN", "SEARCHX_MCP_TOKEN"):
-        print(name, "=", token_urlsafe(36), sep="", file=out)
-    print("SEARCHX_MCP_TOOLS=keyword_search,semantic_search,get_document,get_index_stats", file=out)
-PY
-docker compose --profile batch --profile ai config -q
-docker compose up -d --build --wait frontend
-docker compose ps
+```mermaid
+flowchart LR
+  K[Kafka] --> C[Crawler workers] --> P[(PostgreSQL)]
+  C --> K
+  P --> I[PageRank batch] --> E[(Elasticsearch)]
+  U[React and TypeScript] --> N[Nginx]
+  N --> S[FastAPI keyword search] --> E
+  S --> R[(Redis)]
+  S --> P
+  P --> F[Read-only export and FastEmbed] --> Q[(Qdrant)]
+  N --> A[Experimental Ask API]
+  A --> Q
+  A --> L[LangChain and local Ollama]
+  G[Explicit LangGraph route] --> M[MCP over stdio]
+  M --> S
+  M --> A2[Semantic endpoint] --> Q
 ```
 
-Open http://localhost:3000. Set SEARCHX_WEB_PORT and SEARCHX_API_PORT for other loopback ports. Set SEARCHX_ORIGINS to the exact browser origins including scheme and non-default port. The examples assume the defaults.
+- **Crawl** — Kafka distributes URLs. Workers commit pages and directed links together before marking visits. Indexing and vector sync are explicit jobs.
+- **Search** — FastAPI combines Elasticsearch relevance and PageRank, filters URLs and paginates a stable ranked window. Redis accelerates repeats. AI can remain off.
+- **Ask** — Qdrant retrieves chunks. LangChain supplies bounded evidence to the configured model. The API validates quotes and required facts and can abstain. Inspect the citations yourself.
+- **Tools** — the separate [MCP client](mcp_server/README.md) uses authenticated read-only APIs. LangGraph follows explicit routes. Browser Ask runs directly without MCP or autonomous tool selection.
 
-### Service health
+## Quick start
 
-```bash
-curl -fsS http://localhost:8000/health/live
-curl -i http://localhost:3000/api/health/ready
-```
-
-- GET / still returns the original discovery payload. GET /health/live returns 200 alive without contacting storage. These indicate process responsiveness.
-- GET /health/ready reports status plus postgresql, elasticsearch and redis booleans. An unavailable PostgreSQL session or red/unreachable Elasticsearch returns 503 unavailable. PostgreSQL is required for stats and MCP document lookup. Elasticsearch is required for uncached keyword retrieval. Empty, reachable storage is acceptable. Readiness cannot guarantee that pages, tables or a populated index exist.
-- Redis loss alone returns 200 degraded. Search bypasses unavailable cache and analytics. Stats may fail and crawls require Redis. A healthy cached search can also succeed during an Elasticsearch outage. Readiness describes the API as a whole.
-- Compose checks the API directly and through Nginx. Health changes do not restart the API. A 2-second shared probe deadline fits inside the 3-second HTTP check and 4-second container budget. Agent, Qdrant, Kafka and batch jobs are independent. The agent keeps its separate authenticated /ai/health check.
-
-A fresh installation still needs data. Review seeds and crawl permissions before running the networked batch below. Skip it for populated indexes. For a synthetic local test use the CI script instead.
+Use Linux or WSL, Bash, Python 3.11, Docker Compose v2 with BuildKit and wait support, and internet access for initial dependencies. Use an empty directory and free loopback ports. Before publication use the stabilization branch. After publication substitute the beta tag.
 
 ```bash
-docker compose --profile batch up -d --build indexer
-docker compose --profile batch wait indexer
-docker compose --profile batch ps -a
-curl -fsS 'http://localhost:8000/search?q=python&page=1&size=5'
-curl -fsS 'http://localhost:8000/autocomplete?q=py'
-curl -fsS http://localhost:8000/stats
-```
-
-Check that crawler and indexer both exited successfully. Upserts retain stale IDs after source deletions. No automated schema migration runs.
-
-## Enable AI
-
-See [.env.example](.env.example) and the [agent guide](agent_service/README.md). Retrieval needs no generation provider. For local answers set LLM_PROVIDER=ollama, LLM_MODEL to an installed model and LLM_BASE_URL to a container-reachable endpoint such as http://host.docker.internal:11434 in .env. Keep provider credentials server-side. Adjust RAG_TIMEOUT_SECONDS and RAG_MIN_SCORE for your model and corpus. Recreate only the agent after configuration changes.
-
-```bash
-# Default for an existing separate AI project. Start the web project first.
-export SEARCHX_AGENT_NETWORK="$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["networks"]["agent_http"]["name"])')"
-docker compose -p searchx-day1 -f docker-compose.yml -f docker-compose.agent-network.yml --profile ai up -d --build --wait agent_service
-bash agent_service/ingest.sh --dry-run
-bash agent_service/ingest.sh
-bash agent_service/ingest.sh --dry-run
-```
-
-The [split-project overlay](docker-compose.agent-network.yml) joins the agent to the web project's agent_http network. Use that overlay for all subsequent agent up commands. Only connect trusted services. Do not run two agents on this network. The network must exist first. Keep Qdrant on its private project network. For a new single-project installation use `docker compose --profile ai up -d --build --wait agent_service` instead and set AI_PROJECT to the web Compose project name before ingestion. Never switch project names on a populated installation just to change routing.
-
-AGENT_PORT controls direct CLI and MCP access. The production UI uses the same browser origin regardless of AGENT_PORT. See [routing and local development](frontend/README.md). Keep the same AI project for subsequent runs. Set AI_PROJECT for another project. The exporter reads pages.content, splits text into overlapping chunks and stores embeddings with URL, title and page/chunk identifiers. The second preview should show no changes for an unchanged corpus.
-
-Select AI Search and enter SEARCHX_AI_TOKEN from your private environment. For CLI use with the generated unquoted tokens, pass the header through stdin.
-
-```bash
-ai_header() { sed -n 's/^SEARCHX_AI_TOKEN=/Authorization: Bearer /p' .env; }
-ai_header | curl -fsS -H @- http://localhost:8001/ai/health
-ai_header | curl -fsS -H @- -H 'Content-Type: application/json' \
-  -d '{"query":"machine learning","top_k":5}' http://localhost:8001/ai/semantic-search
-ai_header | curl -fsS -H @- -H 'Content-Type: application/json' \
-  -d '{"question":"How do machine learning algorithms learn?","top_k":2}' http://localhost:8001/api/ai/ask
-```
-
-## MCP and security
-
-[Client commands and tool schemas](mcp_server/README.md) cover keyword_search and semantic_search (query and limit), get_document (positive page_id) and get_index_stats (empty object). The server enforces grants and strict inputs. The MCP credential permits scoped access to /readonly/search, /readonly/documents/{page_id}, /readonly/stats and semantic retrieval. Keep it separate from the UI token.
-
-Use loopback bindings and explicit SEARCHX_ORIGINS. Request limits, timeouts, request IDs and structured logs help control and diagnose failures. Treat retrieved text as untrusted. Verify citations before relying on answers. Shared tokens, local rate limits and private-network databases require further hardening for public deployments. Review [security limitations](SECURITY.md) before exposing any service or sharing passages with an external provider.
-
-## Tests and evaluation
-
-```bash
+git clone -b fix/searchx-stabilization https://github.com/Pandiaraj-1/Distributed-Search-Engine.git
+cd Distributed-Search-Engine
 python3.11 -m venv /tmp/searchx-tests
 source /tmp/searchx-tests/bin/activate
 python -m pip install -r tests/requirements.txt
 python -m pip check
-python -m pytest -q tests
-python -m playwright install --with-deps chromium --only-shell
-bash ci/verify.sh
-# With an existing populated local installation and configured provider
-python -m evaluation.release
 ```
 
-Browser tests skip without their target URLs. The [CI workflow](.github/workflows/ci.yml) runs the isolated Compose check with Chromium. Reserve ports 13000, 18000 and 18001. Use RUN_BROWSER=0 for the shell check on hosts without Chromium support. It stops its own project and retains volumes. Live [evaluation](evaluation/README.md) sends sample questions and passages to the configured model and records measurements separately from deterministic CI.
+Follow [DEMO.md](DEMO.md) for a synthetic crawl through to authenticated source inspection. For a standard installation [generate independent secrets](DEPLOYMENT.md#install-on-a-fresh-machine) first, then run the following in the repository root.
 
-## Troubleshooting
+```bash
+docker compose up -d --build --wait frontend
+curl -fsS http://localhost:3000/api/health/ready
+# After an approved batch has populated the index
+curl -fsS 'http://localhost:3000/api/search?q=python&page=1&size=5'
+docker compose stop
+```
 
-- For startup failures inspect `docker compose ps -a` and service logs. Use the same project and profile flags as startup. Check port conflicts, Docker memory and the first unhealthy dependency.
-- For empty results verify batch exit codes and /stats. Check database credentials against the existing volume. Changing .env does not change a stored PostgreSQL password.
-- For 401 or 403 check token type, tool grants and allowed browser origin. For a 503 check Qdrant readiness, provider settings and model availability from the container. “Answer generation is not configured” requires provider configuration.
-- For insufficient evidence inspect semantic hits and the source text. A matching URL alone cannot establish an answer.
-- To disable AI while keeping Web Search available run `docker compose -p searchx-day1 --profile ai stop agent_service qdrant`. Restart with the AI startup command above.
+Open http://localhost:3000 while running. Empty storage can be ready. [Deployment](DEPLOYMENT.md) covers batch permissions, AI profiles, Ollama, ingestion, authenticated POST examples, port overrides and troubleshooting. See [.env.example](.env.example) for configuration names.
+
+## Tests and evaluation
+
+```bash
+sha256sum -c evaluation/phase63.freeze
+python -m playwright install --with-deps chromium --only-shell
+bash ci/verify.sh
+```
+
+Use a disposable Docker host with ports 13000, 18000 and 18001 available. CI creates fresh credentials and storage, stops its project and retains networks and volumes. Standalone pytest can skip integration cases. The full Phase 7 run passed 230 tests with zero skips or deselections.
+
+| Frozen live Gemma 3 4B comparison | Previous | Candidate |
+|---|---:|---:|
+| Public strict matches | 1/6 | 2/6 |
+| Synthetic strict matches | 4/6 | 5/6 |
+| Correct abstentions | 7/8 | 7/8 |
+| Input tokens across 20 cases | 18,053 | 7,936 |
+
+Candidate citations had 11/11 provenance and 10/11 relevance. B7 answered noon despite conflicting timetables. Development case multi-02 regressed. Labels remain provisional. [Evaluation procedure](evaluation/README.md) · [Results and failure analysis](RAG_DIAGNOSIS.md)
+
+## Repository guide
+
+See [architecture](ARCHITECTURE.md) for service directories and entry points. Shared database and request policies live in `searchx_db/` and `searchx_security/`. Tests live in `tests/`, disposable orchestration in `ci/` and frozen experiments in `evaluation/`. [Progress](PROGRESS.md) and the [original implementation report](docs/IMPLEMENTATION_REPORT.md) are historical.
+
+## Security and next steps
+
+Keep services on loopback, tokens private and data synthetic or approved public. Crawler checks, origin restrictions, request limits and scoped tools reduce exposure. No general factual guarantee exists. **Production is blocked** pending conflict handling, independent human review, improved public performance and operational hardening. See [security controls](SECURITY.md) and [known limitations](KNOWN_LIMITATIONS.md).

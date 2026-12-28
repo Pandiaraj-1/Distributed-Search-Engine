@@ -2,6 +2,8 @@
 
 ## Scope and access policy
 
+**Beta boundary.** Use a clean local project with synthetic fixtures. Avoid untrusted Compose overlays, shared networks and arbitrary MCP upstream environment values. A local process holding the MCP token can call the underlying read-only APIs directly. Tool grants apply inside the server. The final B7 contradiction demonstrates that authenticated answers can still mislead. See [release findings](RELEASE_NOTES.md).
+
 Use this deployment with approved public documents on a trusted development machine. Keep bearer tokens out of React, URLs, prompts and commits. A bearer token grants access to anyone holding it.
 
 | Boundary | Required permission |
@@ -50,7 +52,7 @@ For existing populated services, build with Compose so the two Dockerfiles recei
 ```bash
 docker compose --profile ai config -q
 docker compose up -d --build --no-deps search_api frontend
-# When using the separate agent with the web UI, first set SEARCHX_AGENT_NETWORK as in the root README.
+# When using the separate agent with the web UI, first set SEARCHX_AGENT_NETWORK as in DEPLOYMENT.md at the repository root.
 docker compose -p searchx-day1 -f docker-compose.yml -f docker-compose.agent-network.yml --profile ai up -d --build --wait agent_service
 ```
 
@@ -88,7 +90,7 @@ The SDK server intersects the configured allowlist with its four known tools. Mi
 
 ## Open risks and operational follow-up
 
-1. **Live infrastructure ports.** Compose no longer publishes PostgreSQL 5432, Redis 6379, Elasticsearch 9200 or Kafka 9092. Qdrant and ZooKeeper stay internal. The previously created PostgreSQL, Redis and Elasticsearch containers still bind all host interfaces. Limit host firewall access now. Verify backups, mount identities and restoration before scheduling recreation. Redis and Kafka lack explicit named persistent volumes. Check the result with docker compose ps. Do not use volume deletion or a full stack restart. The opt-in indexer upserts documents and retains stale IDs.
+1. **Live infrastructure ports.** Compose no longer publishes PostgreSQL 5432, Redis 6379, Elasticsearch 9200 or Kafka 9092. Qdrant and ZooKeeper stay internal. Earlier reviews observed legacy PostgreSQL, Redis and Elasticsearch bindings on all host interfaces. Their current state was not rechecked. Limit host firewall access now. Verify backups, mount identities and restoration before scheduling recreation. Redis and Kafka lack explicit named persistent volumes. Check the result with docker compose ps. Do not use volume deletion or a full stack restart. The opt-in indexer upserts documents and retains stale IDs.
 2. **Credentials and transport.** The existing database password was previously in source control. Rotate the live role and consumers together during maintenance. Use least-privilege database roles and managed secret storage for deployment. Local files and container environments remain visible to privileged host users. Internal services still need authenticated, encrypted connections before shared deployment. Static tokens need rotation and revocation procedures. Require HTTPS and a trusted gateway before remote access.
 3. **Resource isolation.** Quotas are process-local, shared among callers and reset on restart. Add distributed rate limits, ingress header and connection limits and user-specific quotas for shared service. Application request IDs identify individual boundaries, not a distributed trace.
 4. **Crawler egress.** Crawl jobs and redirects are checked for HTTP(S), standard ports and globally routable addresses. HTML parsing is capped at 5 MiB with five fetch attempts. DNS can change between validation and connection. Enforce an egress firewall or controlled proxy and approved domain policy. The crawler was tested with fixtures, not restarted against live websites.

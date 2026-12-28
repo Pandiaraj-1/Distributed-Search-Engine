@@ -10,7 +10,7 @@ Run these commands from the repository root in Bash with Docker Compose and the 
 
 ```bash
 docker compose ps postgres
-# When using the separate agent with the web UI, first set SEARCHX_AGENT_NETWORK as in the root README.
+# When using the separate agent with the web UI, first set SEARCHX_AGENT_NETWORK as in DEPLOYMENT.md at the repository root.
 docker compose -p searchx-day1 -f docker-compose.yml -f docker-compose.agent-network.yml --profile ai up -d --build --wait agent_service
 ai_header | curl -fsS -H @- http://127.0.0.1:8001/ai/health
 bash agent_service/ingest.sh --dry-run
