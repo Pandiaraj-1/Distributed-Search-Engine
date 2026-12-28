@@ -4,13 +4,11 @@ services:
 
   postgres:
     image: postgres:14
-    container_name: searchx-postgres
+    container_name: ${SEARCHX_PREFIX:-searchx}-postgres
     environment:
       POSTGRES_USER: admin
-      POSTGRES_PASSWORD: password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: searchdb
-    ports:
-      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,9 +19,7 @@ services:
 
   redis:
     image: redis:alpine
-    container_name: searchx-redis
-    ports:
-      - "6379:6379"
+    container_name: ${SEARCHX_PREFIX:-searchx}-redis
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -32,13 +28,11 @@ services:
 
   elasticsearch:
     image: elasticsearch:8.7.0
-    container_name: searchx-elasticsearch
+    container_name: ${SEARCHX_PREFIX:-searchx}-elasticsearch
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
       - ES_JAVA_OPTS=-Xms512m -Xmx512m
-    ports:
-      - "9200:9200"
     volumes:
       - esdata:/usr/share/elasticsearch/data
     healthcheck:
@@ -48,21 +42,32 @@ services:
       retries: 10
 
   zookeeper:
+    profiles: [batch]
     image: confluentinc/cp-zookeeper:7.3.0
-    container_name: searchx-zookeeper
+    container_name: ${SEARCHX_PREFIX:-searchx}-zookeeper
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
+      JAVA_TOOL_OPTIONS: "-XX:-UseContainerSupport -XX:ActiveProcessorCount=2"
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx256m"
+    healthcheck:
+      test: ["CMD-SHELL", "cub zk-ready localhost:2181 5 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 8s
+      retries: 10
 
   kafka:
+    profiles: [batch]
     image: confluentinc/cp-kafka:7.3.0
-    container_name: searchx-kafka
+    container_name: ${SEARCHX_PREFIX:-searchx}-kafka
     depends_on:
-      - zookeeper
-    ports:
-      - "9092:9092"
+      zookeeper:
+        condition: service_healthy
     environment:
       KAFKA_BROKER_ID: 1
+      KAFKA_NUM_PARTITIONS: 3
+      JAVA_TOOL_OPTIONS: "-XX:-UseContainerSupport -XX:ActiveProcessorCount=2"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
@@ -76,34 +81,49 @@ services:
   # APPLICATION SERVICES 
 
   search_api:
-    build: ./search_api
-    container_name: searchx-api
+    build:
+      context: ./search_api
+      additional_contexts:
+        security: ./searchx_security
+        database: ./searchx_db
+    container_name: ${SEARCHX_PREFIX:-searchx}-api
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${SEARCHX_API_PORT:-8000}:8000"
     environment:
       - POSTGRES_HOST=postgres
       - POSTGRES_USER=admin
-      - POSTGRES_PASSWORD=password
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       - POSTGRES_DB=searchdb
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - SEARCHX_MCP_TOKEN=${SEARCHX_MCP_TOKEN:-}
+      - SEARCHX_ORIGINS=${SEARCHX_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       - ELASTIC_HOST=http://elasticsearch:9200
-      - KAFKA_BROKER=kafka:9092
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 3
+      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_healthy
+        condition: service_started
       elasticsearch:
         condition: service_healthy
 
   crawler:
-    build: ./crawler
-    container_name: searchx-crawler
+    profiles: [batch]
+    build:
+      context: ./crawler
+      additional_contexts:
+        database: ./searchx_db
+    container_name: ${SEARCHX_PREFIX:-searchx}-crawler
     environment:
       - POSTGRES_HOST=postgres
       - POSTGRES_USER=admin
-      - POSTGRES_PASSWORD=password
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       - POSTGRES_DB=searchdb
       - REDIS_HOST=redis
       - REDIS_PORT=6379
@@ -117,15 +137,18 @@ services:
         condition: service_healthy
 
   indexer:
+    profiles: [batch]
     build: ./indexer
-    container_name: searchx-indexer
+    container_name: ${SEARCHX_PREFIX:-searchx}-indexer
     environment:
       - POSTGRES_HOST=postgres
       - POSTGRES_USER=admin
-      - POSTGRES_PASSWORD=password
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       - POSTGRES_DB=searchdb
       - ELASTIC_HOST=http://elasticsearch:9200
     depends_on:
+      crawler:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       elasticsearch:
@@ -133,12 +156,77 @@ services:
 
   frontend:
     build: ./frontend
-    container_name: searchx-frontend
+    networks: [default, agent_http]
+    container_name: ${SEARCHX_PREFIX:-searchx}-frontend
     ports:
-      - "3000:80"
+      - "127.0.0.1:${SEARCHX_WEB_PORT:-3000}:80"
     depends_on:
-      - search_api
+      search_api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -T 3 -qO- http://127.0.0.1/api/health/ready >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 3
+      start_period: 10s
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.6
+    profiles: [ai]
+    networks: [ai_private]
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/6333;
+          printf 'GET /readyz HTTP/1.0\r\n\r\n' >&3;
+          head -1 <&3 | grep -q ' 200 '
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  agent_service:
+    build:
+      context: ./agent_service
+      additional_contexts:
+        security: ./searchx_security
+    profiles: [ai]
+    networks:
+      ai_private: {}
+      agent_http:
+        aliases: [searchx-agent.invalid]
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    environment:
+      SEARCHX_AI_TOKEN: "${SEARCHX_AI_TOKEN:-}"
+      SEARCHX_MCP_TOKEN: "${SEARCHX_MCP_TOKEN:-}"
+      SEARCHX_ORIGINS: "${SEARCHX_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
+      QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
+      LLM_PROVIDER: "${LLM_PROVIDER:-}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+      LLM_BASE_URL: "${LLM_BASE_URL:-}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      RAG_TIMEOUT_SECONDS: "${RAG_TIMEOUT_SECONDS:-30}"
+      RAG_MIN_SCORE: "${RAG_MIN_SCORE:-0.5}"
+    ports:
+      - "127.0.0.1:${AGENT_PORT:-8001}:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8001/ai/health',headers={'Authorization':'Bearer '+os.environ['SEARCHX_AI_TOKEN']}),timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
+networks:
+  ai_private:
+    internal: true
+  agent_http: {}
 
 volumes:
+  qdrant_data:
   pgdata:
   esdata:

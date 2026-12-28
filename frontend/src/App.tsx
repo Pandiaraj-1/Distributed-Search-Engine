@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
+import AiSearch, { SearchModes } from "./AiSearch";
 
-const API = "http://localhost:8000";
+const API = process.env.NODE_ENV === "production" ? "/api" : "http://localhost:8000";
 
 interface SearchResult {
   url: string;
@@ -18,7 +19,7 @@ interface Stats {
 
 /* ── tiny Google-colour logo ── */
 function Logo({ size = 92 }: { size?: number }) {
-  const s = { fontSize: size, fontWeight: 700, letterSpacing: -2, lineHeight: 1, fontFamily: "Google Sans", userSelect: "none" as const };
+  const s = { fontSize: size === 92 ? "min(92px, 19vw)" : size, fontWeight: 700, letterSpacing: -2, lineHeight: 1, fontFamily: "Google Sans", userSelect: "none" as const };
   return (
     <span style={s}>
       <span style={{ color: "#4285F4" }}>S</span>
@@ -101,6 +102,11 @@ function MicIcon() {
 }
 
 export default function App() {
+  const [ai, setAi] = useState(false);
+  const [token, setToken] = useState("");
+  const [webError, setWebError] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const completion = useRef<AbortController | null>(null);
   const [query, setQuery]                     = useState("");
   const [results, setResults]                 = useState<SearchResult[]>([]);
   const [suggestions, setSuggestions]         = useState<string[]>([]);
@@ -115,53 +121,80 @@ export default function App() {
   const [inputFocused, setInputFocused]       = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const modes = <SearchModes ai={ai} select={next => {
+    completion.current?.abort();
+    setSuggestions([]);
+    setShowSuggestions(false);
+    setInputFocused(false);
+    setAi(next);
+  }} />;
+
   useEffect(() => {
     axios.get(`${API}/stats`).then(r => setStats(r.data)).catch(() => {});
   }, []);
 
   const handleSearch = async (q: string, page = 1) => {
     if (!q.trim()) return;
+    completion.current?.abort();
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setWebError(false);
     setLoading(true); setSearched(true); setShowSuggestions(false);
     const t0 = Date.now();
     try {
-      const res = await axios.get(`${API}/search?q=${encodeURIComponent(q)}&page=${page}&size=10`);
+      const res = await axios.get(`${API}/search?q=${encodeURIComponent(q)}&page=${page}&size=10`,
+        { signal: controller.signal, timeout: 15000 });
+      if (controller.signal.aborted) return;
       setResults(res.data.results);
       setTotal(res.data.total);
       setCurrentPage(page);
       setSource(res.data.source);
       setSearchTime(Date.now() - t0);
-    } catch {}
-    setLoading(false);
+    } catch {
+      if (!controller.signal.aborted) {
+        setWebError(true); setResults([]); setTotal(0);
+      }
+    } finally {
+      if (pending.current === controller) setLoading(false);
+    }
   };
 
   const handleTyping = async (val: string) => {
+    completion.current?.abort();
     setQuery(val);
     if (val.length >= 2) {
+      const controller = new AbortController();
+      completion.current = controller;
       try {
-        const res = await axios.get(`${API}/autocomplete?q=${encodeURIComponent(val)}`);
+        const res = await axios.get(`${API}/autocomplete?q=${encodeURIComponent(val)}`,
+          { signal: controller.signal, timeout: 5000 });
+        if (controller.signal.aborted) return;
         setSuggestions(res.data.suggestions || []);
         setShowSuggestions(true);
-      } catch { setSuggestions([]); }
+      } catch { if (!controller.signal.aborted) setSuggestions([]); }
     } else { setSuggestions([]); setShowSuggestions(false); }
   };
 
   const pickSuggestion = (s: string) => { setQuery(s); setSuggestions([]); setShowSuggestions(false); handleSearch(s); };
-  const goHome = () => { setSearched(false); setQuery(""); setResults([]); setSuggestions([]); };
+  const goHome = () => { pending.current?.abort(); completion.current?.abort(); setWebError(false); setSearched(false); setQuery(""); setResults([]); setSuggestions([]); };
 
   const QUICK = ["Python", "Machine learning", "Artificial intelligence", "Database", "Algorithm"];
-  const PAGES = Math.min(7, Math.ceil(total / 10));
+  const totalPages = Math.ceil(total / 10);
+  const visiblePages = Math.min(7, totalPages);
+  const firstPage = Math.max(1, Math.min(currentPage - 3, totalPages - visiblePages + 1));
 
   /* ─────────────── HOME PAGE ─────────────── */
-  if (!searched) return (
+  if (!searched || ai) return (
     <div style={{ minHeight:"100vh", background:"#fff", fontFamily:"Google Sans, Arial, sans-serif", display:"flex", flexDirection:"column" }}>
 
       {/* top nav */}
-      <div style={{ display:"flex", justifyContent:"flex-end", padding:"14px 20px", gap:8 }}>
-        <a href="#" style={{ fontSize:13, color:"#202124", textDecoration:"none", padding:"8px 12px" }}>About</a>
-        <a href="#" style={{ fontSize:13, color:"#202124", textDecoration:"none", padding:"8px 12px" }}>Store</a>
+      <div style={{ display:"flex", justifyContent:"flex-end", flexWrap:"wrap", padding:"14px 20px", gap:8 }}>
+        <span style={{ fontSize:13, color:"#202124", textDecoration:"none", padding:"8px 12px" }}>About</span>
+        <span style={{ fontSize:13, color:"#202124", textDecoration:"none", padding:"8px 12px" }}>Store</span>
         <div style={{ width:1, background:"#e0e0e0", margin:"4px 4px" }} />
-        <a href="#" style={{ fontSize:13, color:"#202124", textDecoration:"none", padding:"8px 12px" }}>Gmail</a>
-        <a href="#" style={{ fontSize:13, color:"#202124", textDecoration:"none", padding:"8px 12px" }}>Images</a>
+        <span style={{ fontSize:13, color:"#202124", textDecoration:"none", padding:"8px 12px" }}>Gmail</span>
+        <span style={{ fontSize:13, color:"#202124", textDecoration:"none", padding:"8px 12px" }}>Images</span>
         <div style={{ width:32, height:32, borderRadius:"50%", background:"#4285f4", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", marginLeft:4 }}>
           <span style={{ color:"#fff", fontSize:14, fontWeight:600 }}>P</span>
         </div>
@@ -173,6 +206,8 @@ export default function App() {
           <Logo size={92} />
         </div>
 
+        {modes}
+        {ai ? <AiSearch token={token} setToken={setToken} /> : <>
         {/* search input */}
         <div style={{ position:"relative", width: 584, maxWidth:"90vw" }}>
           <div style={{ display:"flex", alignItems:"center", border: inputFocused ? "1px solid transparent" : "1px solid #dfe1e5", borderRadius:24, padding:"10px 16px", gap:12, background:"#fff", boxShadow: inputFocused ? "0 4px 12px rgba(0,0,0,0.15)" : "none", transition:"box-shadow .2s" }}
@@ -180,7 +215,7 @@ export default function App() {
             onMouseLeave={e => { if (!inputFocused) (e.currentTarget as HTMLDivElement).style.boxShadow="none"; }}
           >
             <SearchIcon />
-            <input
+            <input aria-label="Search the web" maxLength={512}
               ref={inputRef}
               value={query}
               onChange={e => handleTyping(e.target.value)}
@@ -247,6 +282,7 @@ export default function App() {
             Searching across <strong>{stats.database.total_pages.toLocaleString()}</strong> pages &nbsp;•&nbsp; Powered by Elasticsearch + TF-IDF + PageRank
           </p>
         )}
+        </>}
       </div>
 
       {/* footer */}
@@ -254,9 +290,9 @@ export default function App() {
         <div style={{ padding:"14px 24px", fontSize:13, color:"#70757a", display:"flex", justifyContent:"space-between", flexWrap:"wrap", gap:8 }}>
           <span>India</span>
           <div style={{ display:"flex", gap:20 }}>
-            <a href="#" style={{ color:"#70757a", textDecoration:"none" }}>Privacy</a>
-            <a href="#" style={{ color:"#70757a", textDecoration:"none" }}>Terms</a>
-            <a href="#" style={{ color:"#70757a", textDecoration:"none" }}>Settings</a>
+            <span style={{ color:"#70757a", textDecoration:"none" }}>Privacy</span>
+            <span style={{ color:"#70757a", textDecoration:"none" }}>Terms</span>
+            <span style={{ color:"#70757a", textDecoration:"none" }}>Settings</span>
           </div>
         </div>
       </div>
@@ -268,7 +304,7 @@ export default function App() {
     <div style={{ minHeight:"100vh", background:"#fff", fontFamily:"Google Sans, Arial, sans-serif" }}>
 
       {/* top bar */}
-      <div style={{ display:"flex", alignItems:"center", padding:"16px 20px 0", gap:16, borderBottom:"1px solid #ebebeb", paddingBottom:12 }}>
+      <div className="web-header" style={{ display:"flex", alignItems:"center", padding:"16px 20px 0", gap:16, borderBottom:"1px solid #ebebeb", paddingBottom:12 }}>
         {/* logo */}
         <div onClick={goHome} style={{ cursor:"pointer", flexShrink:0 }}>
           <Logo size={32} />
@@ -280,7 +316,7 @@ export default function App() {
             onMouseEnter={e => (e.currentTarget.style.boxShadow="0 1px 6px rgba(32,33,36,.28)")}
             onMouseLeave={e => { if (!inputFocused) e.currentTarget.style.boxShadow="none"; }}
           >
-            <input
+            <input aria-label="Search the web" maxLength={512}
               value={query}
               onChange={e => handleTyping(e.target.value)}
               onFocus={() => setInputFocused(true)}
@@ -317,15 +353,16 @@ export default function App() {
 
         {/* right icons */}
         <div style={{ display:"flex", gap:8, marginLeft:"auto", flexShrink:0 }}>
-          <a href="#" style={{ fontSize:13, color:"#202124", textDecoration:"none", padding:"8px" }}>Images</a>
+          <span style={{ fontSize:13, color:"#202124", textDecoration:"none", padding:"8px" }}>Images</span>
           <div style={{ width:32, height:32, borderRadius:"50%", background:"#4285f4", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}>
             <span style={{ color:"#fff", fontSize:14, fontWeight:600 }}>P</span>
           </div>
         </div>
       </div>
 
+      <div className="web-mode-row">{modes}</div>
       {/* tabs (decorative) */}
-      <div style={{ display:"flex", gap:0, padding:"8px 0 0 170px", borderBottom:"1px solid #ebebeb" }}>
+      <div className="web-tabs" style={{ display:"flex", gap:0, padding:"8px 0 0 170px", borderBottom:"1px solid #ebebeb" }}>
         {["All","Images","News","Videos","Maps"].map((tab, i) => (
           <div key={tab} style={{ padding:"8px 16px", fontSize:13, color: i===0 ? "#1a73e8" : "#70757a", borderBottom: i===0 ? "3px solid #1a73e8" : "3px solid transparent", cursor:"pointer", fontWeight: i===0 ? 500 : 400 }}>
             {tab}
@@ -334,9 +371,12 @@ export default function App() {
       </div>
 
       {/* results area */}
-      <div style={{ display:"flex", padding:"0 0 0 170px" }}>
+      <div className="web-results" style={{ display:"flex", padding:"0 0 0 170px" }}>
         <div style={{ maxWidth:652, flex:1, padding:"20px 0" }}>
 
+          {webError && <div role="alert" className="search-error">
+            Web Search is unavailable. <button onClick={() => handleSearch(query)}>Retry</button>
+          </div>}
           {/* stats bar */}
           {!loading && results.length > 0 && (
             <div style={{ fontSize:13, color:"#70757a", marginBottom:20, display:"flex", alignItems:"center", gap:8 }}>
@@ -349,7 +389,7 @@ export default function App() {
 
           {/* loading */}
           {loading && (
-            <div style={{ padding:"60px 0", textAlign:"center" }}>
+            <div role="status" aria-label="Searching the web" style={{ padding:"60px 0", textAlign:"center" }}>
               <div style={{ display:"inline-flex", gap:6 }}>
                 {["#4285F4","#EA4335","#FBBC05","#34A853"].map((c,i) => (
                   <div key={i} style={{ width:12, height:12, borderRadius:"50%", background:c, animation:`bounce 1s ${i*0.15}s infinite alternate` }} />
@@ -363,7 +403,7 @@ export default function App() {
           {!loading && results.map((r, i) => <ResultCard key={i} result={r} query={query} />)}
 
           {/* no results */}
-          {!loading && searched && results.length === 0 && (
+          {!webError && !loading && searched && results.length === 0 && (
             <div style={{ padding:"40px 0" }}>
               <p style={{ fontSize:16, color:"#202124" }}>Your search — <strong>{query}</strong> — did not match any documents.</p>
               <p style={{ fontSize:14, color:"#70757a", marginTop:8 }}>Suggestions:</p>
@@ -386,13 +426,13 @@ export default function App() {
                     ‹ Previous
                   </button>
                 )}
-                {Array.from({ length: PAGES }, (_,i) => i+1).map(p => (
+                {Array.from({ length: visiblePages }, (_,i) => firstPage+i).map(p => (
                   <button key={p} onClick={() => handleSearch(query, p)}
                     style={{ width:36, height:36, border:"none", color: currentPage===p ? "#fff" : "#1a73e8", background: currentPage===p ? "#1a73e8" : "transparent" as any, borderRadius:"50%", fontSize:13, cursor:"pointer", fontWeight: currentPage===p ? 700 : 400 }}>
                     {p}
                   </button>
                 ))}
-                {currentPage < PAGES && (
+                {currentPage < totalPages && (
                   <button onClick={() => handleSearch(query, currentPage+1)}
                     style={{ padding:"8px 14px", border:"none", background:"none", color:"#1a73e8", fontSize:13, cursor:"pointer", borderRadius:4 }}>
                     Next ›
@@ -409,9 +449,9 @@ export default function App() {
         <div style={{ padding:"14px 24px", fontSize:13, color:"#70757a", display:"flex", justifyContent:"space-between", flexWrap:"wrap", gap:8 }}>
           <span>India</span>
           <div style={{ display:"flex", gap:20 }}>
-            <a href="#" style={{ color:"#70757a", textDecoration:"none" }}>Privacy</a>
-            <a href="#" style={{ color:"#70757a", textDecoration:"none" }}>Terms</a>
-            <a href="#" style={{ color:"#70757a", textDecoration:"none" }}>Settings</a>
+            <span style={{ color:"#70757a", textDecoration:"none" }}>Privacy</span>
+            <span style={{ color:"#70757a", textDecoration:"none" }}>Terms</span>
+            <span style={{ color:"#70757a", textDecoration:"none" }}>Settings</span>
           </div>
         </div>
       </div>

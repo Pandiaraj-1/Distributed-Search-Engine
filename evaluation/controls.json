@@ -1,0 +1,6 @@
+[
+  {"id":"cache","question":"How long is the query cache lifetime?","hits":[3],"claim":1,"expected_source":3,"status":"answered"},
+  {"id":"missing","question":"Who built the first steam engine?","hits":[],"claim":null,"expected_source":null,"status":"insufficient_evidence"},
+  {"id":"unsupported","question":"How much space does an inverted index use?","hits":[2],"claim":null,"expected_source":null,"status":"insufficient_evidence"},
+  {"id":"bad-reference","question":"Where is the cache stored?","hits":[3],"claim":9,"expected_source":null,"status":"insufficient_evidence"}
+]

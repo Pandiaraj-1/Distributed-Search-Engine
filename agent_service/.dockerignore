@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!requirements.txt
+!download_model.py
+!app/
+!app/**/*.py

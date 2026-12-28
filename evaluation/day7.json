@@ -1,0 +1,178 @@
+{
+  "model": "gemma3:4b",
+  "cases": [
+    {
+      "id": "python",
+      "keyword_ms": 65.0,
+      "keyword": 1,
+      "semantic_ms": 144.3,
+      "semantic": 1,
+      "ask_ms": 1551.8,
+      "status": "insufficient_evidence",
+      "citations": []
+    },
+    {
+      "id": "cs",
+      "keyword_ms": 53.4,
+      "keyword": 1,
+      "semantic_ms": 24.1,
+      "semantic": 1,
+      "ask_ms": 1597.3,
+      "status": "insufficient_evidence",
+      "citations": []
+    },
+    {
+      "id": "ai",
+      "keyword_ms": 52.9,
+      "keyword": null,
+      "semantic_ms": 21.7,
+      "semantic": 1,
+      "ask_ms": 1511.6,
+      "status": "insufficient_evidence",
+      "citations": []
+    },
+    {
+      "id": "ml",
+      "keyword_ms": 43.2,
+      "keyword": null,
+      "semantic_ms": 22.0,
+      "semantic": 1,
+      "ask_ms": 958.2,
+      "status": "answered",
+      "citations": [
+        {
+          "page": 4,
+          "chunk": 2,
+          "label_match": true,
+          "quote_match": true,
+          "inline": true
+        }
+      ]
+    },
+    {
+      "id": "scraping",
+      "keyword_ms": 42.8,
+      "keyword": 1,
+      "semantic_ms": 23.9,
+      "semantic": 1,
+      "ask_ms": 1343.9,
+      "status": "insufficient_evidence",
+      "citations": []
+    }
+  ],
+  "retrieval": {
+    "keyword": {
+      "hit_at_5": 3,
+      "mrr_at_5": 0.6
+    },
+    "semantic": {
+      "hit_at_5": 5,
+      "mrr_at_5": 1.0
+    }
+  },
+  "latency": {
+    "keyword": {
+      "n": 5,
+      "median_ms": 52.9,
+      "p95_ms": 65.0
+    },
+    "semantic": {
+      "n": 5,
+      "median_ms": 23.9,
+      "p95_ms": 144.3
+    },
+    "ask": {
+      "n": 5,
+      "median_ms": 1511.6,
+      "p95_ms": 1597.3
+    }
+  },
+  "routes": [
+    {
+      "requested": "keyword_search",
+      "expected": [
+        "keyword_search"
+      ],
+      "expected_error": null,
+      "actual": [
+        "keyword_search"
+      ],
+      "error": null,
+      "correct": true,
+      "ms": 53.2
+    },
+    {
+      "requested": "semantic_search",
+      "expected": [
+        "semantic_search"
+      ],
+      "expected_error": null,
+      "actual": [
+        "semantic_search"
+      ],
+      "error": null,
+      "correct": true,
+      "ms": 34.7
+    },
+    {
+      "requested": "get_document",
+      "expected": [
+        "get_document"
+      ],
+      "expected_error": null,
+      "actual": [
+        "get_document"
+      ],
+      "error": null,
+      "correct": true,
+      "ms": 31.2
+    },
+    {
+      "requested": "get_index_stats",
+      "expected": [
+        "get_index_stats"
+      ],
+      "expected_error": null,
+      "actual": [
+        "get_index_stats"
+      ],
+      "error": null,
+      "correct": true,
+      "ms": 34.2
+    },
+    {
+      "requested": "get_document",
+      "expected": [],
+      "expected_error": "invalid_arguments",
+      "actual": [],
+      "error": "invalid_arguments",
+      "correct": true,
+      "ms": 2.7
+    },
+    {
+      "requested": "unknown",
+      "expected": [],
+      "expected_error": "unknown_tool",
+      "actual": [],
+      "error": "unknown_tool",
+      "correct": true,
+      "ms": 2.3
+    },
+    {
+      "requested": "semantic_search",
+      "expected": [
+        "semantic_search",
+        "keyword_search"
+      ],
+      "expected_error": null,
+      "actual": [
+        "semantic_search",
+        "keyword_search"
+      ],
+      "error": null,
+      "correct": true,
+      "ms": 55.8
+    }
+  ],
+  "correct_routes": 7
+}

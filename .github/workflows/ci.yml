@@ -1,0 +1,32 @@
+name: SearchX checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: '**/requirements.txt'
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install -r tests/requirements.txt
+          python -m pip check
+      - name: Unit, API and MCP integration tests
+        run: SEARCHX_TEST_POSTGRES=1 SEARCHX_TEST_ELASTIC=1 SEARCHX_TEST_REDIS=1 python -m pytest -q tests
+      - name: Install Chromium for browser tests
+        run: python -m playwright install --with-deps chromium --only-shell
+      - name: Build images, verify isolated Compose, run browser tests and rehearse rollback
+        run: bash ci/verify.sh

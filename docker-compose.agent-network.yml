@@ -1,0 +1,5 @@
+# Optional overlay for an AI project separate from the frontend project.
+networks:
+  agent_http:
+    external: true
+    name: ${SEARCHX_AGENT_NETWORK:?Set the trusted frontend project's agent_http network}

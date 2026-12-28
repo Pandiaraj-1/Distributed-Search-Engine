@@ -1,0 +1,6 @@
+-r ../crawler/requirements.txt
+-r ../mcp_server/requirements.txt
+-r ../agent_service/requirements.txt
+-r ../search_api/requirements.txt
+pytest==9.0.2
+playwright==1.58.0
