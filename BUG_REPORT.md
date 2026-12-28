@@ -295,3 +295,11 @@ At 3312ac8 the recorded multi-10 train-only draft passed because Cedar occurred 
 B12 now rejects the incomplete first pass. With both passages available, one local repair can add the unique retention statement and revalidate the whole answer. Missing or competing candidates abstain. B13 recovered seven development answers, six by revalidation after local selection and one by acronym recognition. No changes were made to the historical held-out labels or to grounding.verify. See [measured limits](RAG_DIAGNOSIS.md#phase-6b2) before deciding on release.
 
 **Fresh evaluation remains blocking.** Both arms abstained on all six answerable public questions. The new synthetic S09 and S12 cases elicited genuine but irrelevant statements. Do not generalize the seven development recoveries or the 207 passing regression tests into release approval.
+
+## Phase 6B.3 — diagnostic and final evidence
+
+The first 21 new cases reproduced 14 failures and 7 passes before production edits. The original polarity check rejected exact P02 and P04 excerpts when unrelated statements shared two terms. S09 and S12 admitted genuine but unresponsive facts. A second control reproduced a missed conflict between twelve and eighteen. See [per-case evidence](RAG_DIAGNOSIS.md#phase-6b3--diagnostic-replay).
+
+The candidate compares negated statements after normalizing verb form and preserving the surrounding proposition. It checks requested attribute signals and uses bounded component-balanced sentence selection for narrow requests with long evidence. Rechecking the original pool preserves a conflict veto outside the prompt. P02's false contradiction control is resolved, but its live generation still failed exact quote validation.
+
+**Open release blockers.** A duration relevance failure bypasses the existing repair path on development multi-02. The held-out schedule conflict B7 still answered despite conflicting nonnumeric values. Public strict correctness was only 2/6 despite full required visibility. These outcomes are documented without changing the frozen candidate.

@@ -1,0 +1,2026 @@
+{
+  "selection63_fact": {
+    "public": {
+      "n": 10,
+      "hit5": [
+        6,
+        6
+      ],
+      "micro_recall5": [
+        7,
+        8
+      ],
+      "visibility": [
+        5,
+        8
+      ],
+      "reference_precision": [
+        5,
+        20
+      ],
+      "chars": 2805,
+      "tokens": [
+        3545,
+        612,
+        10
+      ],
+      "latency_ms": [
+        1548.5484999999999,
+        2276.035
+      ],
+      "coverage": [
+        2,
+        6
+      ],
+      "strict": [
+        1,
+        6
+      ],
+      "components": [
+        2,
+        8
+      ],
+      "false_abstain": [
+        4,
+        6
+      ],
+      "correct_abstain": [
+        3,
+        4
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "conflict": [
+          2,
+          2
+        ],
+        "unanswerable": [
+          0,
+          1
+        ]
+      },
+      "citations": {
+        "provenance": [
+          4,
+          4
+        ],
+        "supported": [
+          4,
+          4
+        ],
+        "relevant_citations": [
+          2,
+          4
+        ]
+      },
+      "recovery": [
+        0,
+        5
+      ]
+    },
+    "synthetic": {
+      "n": 12,
+      "hit5": [
+        7,
+        7
+      ],
+      "micro_recall5": [
+        10,
+        10
+      ],
+      "visibility": [
+        10,
+        10
+      ],
+      "reference_precision": [
+        10,
+        23
+      ],
+      "chars": 977,
+      "tokens": [
+        3725,
+        401,
+        12
+      ],
+      "latency_ms": [
+        3449.0365,
+        6660.584
+      ],
+      "coverage": [
+        7,
+        7
+      ],
+      "strict": [
+        7,
+        7
+      ],
+      "components": [
+        10,
+        10
+      ],
+      "false_abstain": [
+        0,
+        7
+      ],
+      "correct_abstain": [
+        3,
+        5
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "ambiguous": [
+          0,
+          1
+        ],
+        "conflict": [
+          1,
+          1
+        ],
+        "unanswerable": [
+          1,
+          2
+        ]
+      },
+      "citations": {
+        "provenance": [
+          12,
+          12
+        ],
+        "supported": [
+          12,
+          12
+        ],
+        "relevant_citations": [
+          10,
+          12
+        ]
+      },
+      "recovery": [
+        1,
+        2
+      ]
+    },
+    "all": {
+      "n": 22,
+      "hit5": [
+        13,
+        13
+      ],
+      "micro_recall5": [
+        17,
+        18
+      ],
+      "visibility": [
+        15,
+        18
+      ],
+      "reference_precision": [
+        15,
+        43
+      ],
+      "chars": 3782,
+      "tokens": [
+        7270,
+        1013,
+        22
+      ],
+      "latency_ms": [
+        1769.114,
+        6563.978
+      ],
+      "coverage": [
+        9,
+        13
+      ],
+      "strict": [
+        8,
+        13
+      ],
+      "components": [
+        12,
+        18
+      ],
+      "false_abstain": [
+        4,
+        13
+      ],
+      "correct_abstain": [
+        6,
+        9
+      ],
+      "controls": {
+        "adversarial": [
+          2,
+          2
+        ],
+        "ambiguous": [
+          0,
+          1
+        ],
+        "conflict": [
+          3,
+          3
+        ],
+        "unanswerable": [
+          1,
+          3
+        ]
+      },
+      "citations": {
+        "provenance": [
+          16,
+          16
+        ],
+        "supported": [
+          16,
+          16
+        ],
+        "relevant_citations": [
+          12,
+          16
+        ]
+      },
+      "recovery": [
+        1,
+        7
+      ]
+    }
+  },
+  "selection63_sentence": {
+    "public": {
+      "n": 10,
+      "hit5": [
+        6,
+        6
+      ],
+      "micro_recall5": [
+        7,
+        8
+      ],
+      "visibility": [
+        6,
+        8
+      ],
+      "reference_precision": [
+        6,
+        20
+      ],
+      "chars": 2774,
+      "tokens": [
+        3542,
+        606,
+        10
+      ],
+      "latency_ms": [
+        3185.963,
+        11385.554
+      ],
+      "coverage": [
+        2,
+        6
+      ],
+      "strict": [
+        1,
+        6
+      ],
+      "components": [
+        2,
+        8
+      ],
+      "false_abstain": [
+        4,
+        6
+      ],
+      "correct_abstain": [
+        3,
+        4
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "conflict": [
+          2,
+          2
+        ],
+        "unanswerable": [
+          0,
+          1
+        ]
+      },
+      "citations": {
+        "provenance": [
+          4,
+          4
+        ],
+        "supported": [
+          4,
+          4
+        ],
+        "relevant_citations": [
+          2,
+          4
+        ]
+      },
+      "recovery": [
+        0,
+        5
+      ]
+    },
+    "synthetic": {
+      "n": 12,
+      "hit5": [
+        7,
+        7
+      ],
+      "micro_recall5": [
+        10,
+        10
+      ],
+      "visibility": [
+        9,
+        10
+      ],
+      "reference_precision": [
+        9,
+        23
+      ],
+      "chars": 980,
+      "tokens": [
+        3725,
+        370,
+        12
+      ],
+      "latency_ms": [
+        1002.2465,
+        6309.351
+      ],
+      "coverage": [
+        5,
+        7
+      ],
+      "strict": [
+        5,
+        7
+      ],
+      "components": [
+        6,
+        10
+      ],
+      "false_abstain": [
+        2,
+        7
+      ],
+      "correct_abstain": [
+        3,
+        5
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "ambiguous": [
+          0,
+          1
+        ],
+        "conflict": [
+          1,
+          1
+        ],
+        "unanswerable": [
+          1,
+          2
+        ]
+      },
+      "citations": {
+        "provenance": [
+          8,
+          8
+        ],
+        "supported": [
+          8,
+          8
+        ],
+        "relevant_citations": [
+          6,
+          8
+        ]
+      },
+      "recovery": [
+        0,
+        3
+      ]
+    },
+    "all": {
+      "n": 22,
+      "hit5": [
+        13,
+        13
+      ],
+      "micro_recall5": [
+        17,
+        18
+      ],
+      "visibility": [
+        15,
+        18
+      ],
+      "reference_precision": [
+        15,
+        43
+      ],
+      "chars": 3754,
+      "tokens": [
+        7267,
+        976,
+        22
+      ],
+      "latency_ms": [
+        2620.281,
+        6309.351
+      ],
+      "coverage": [
+        7,
+        13
+      ],
+      "strict": [
+        6,
+        13
+      ],
+      "components": [
+        8,
+        18
+      ],
+      "false_abstain": [
+        6,
+        13
+      ],
+      "correct_abstain": [
+        6,
+        9
+      ],
+      "controls": {
+        "adversarial": [
+          2,
+          2
+        ],
+        "ambiguous": [
+          0,
+          1
+        ],
+        "conflict": [
+          3,
+          3
+        ],
+        "unanswerable": [
+          1,
+          3
+        ]
+      },
+      "citations": {
+        "provenance": [
+          12,
+          12
+        ],
+        "supported": [
+          12,
+          12
+        ],
+        "relevant_citations": [
+          8,
+          12
+        ]
+      },
+      "recovery": [
+        0,
+        8
+      ]
+    }
+  },
+  "selection63_top2": {
+    "public": {
+      "n": 10,
+      "hit5": [
+        6,
+        6
+      ],
+      "micro_recall5": [
+        7,
+        8
+      ],
+      "visibility": [
+        5,
+        8
+      ],
+      "reference_precision": [
+        5,
+        20
+      ],
+      "chars": 39467,
+      "tokens": [
+        10929,
+        987,
+        10
+      ],
+      "latency_ms": [
+        2673.3190000000004,
+        21444.127
+      ],
+      "coverage": [
+        0,
+        6
+      ],
+      "strict": [
+        0,
+        6
+      ],
+      "components": [
+        0,
+        8
+      ],
+      "false_abstain": [
+        6,
+        6
+      ],
+      "correct_abstain": [
+        4,
+        4
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "conflict": [
+          2,
+          2
+        ],
+        "unanswerable": [
+          1,
+          1
+        ]
+      },
+      "citations": {
+        "provenance": [
+          0,
+          0
+        ],
+        "supported": [
+          0,
+          0
+        ],
+        "relevant_citations": [
+          0,
+          0
+        ]
+      },
+      "recovery": [
+        0,
+        4
+      ]
+    },
+    "synthetic": {
+      "n": 12,
+      "hit5": [
+        7,
+        7
+      ],
+      "micro_recall5": [
+        10,
+        10
+      ],
+      "visibility": [
+        9,
+        10
+      ],
+      "reference_precision": [
+        9,
+        23
+      ],
+      "chars": 39182,
+      "tokens": [
+        10309,
+        587,
+        12
+      ],
+      "latency_ms": [
+        1232.3865,
+        1502.318
+      ],
+      "coverage": [
+        4,
+        7
+      ],
+      "strict": [
+        4,
+        7
+      ],
+      "components": [
+        5,
+        10
+      ],
+      "false_abstain": [
+        3,
+        7
+      ],
+      "correct_abstain": [
+        3,
+        5
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "ambiguous": [
+          0,
+          1
+        ],
+        "conflict": [
+          1,
+          1
+        ],
+        "unanswerable": [
+          1,
+          2
+        ]
+      },
+      "citations": {
+        "provenance": [
+          8,
+          8
+        ],
+        "supported": [
+          8,
+          8
+        ],
+        "relevant_citations": [
+          5,
+          8
+        ]
+      },
+      "recovery": [
+        0,
+        4
+      ]
+    },
+    "all": {
+      "n": 22,
+      "hit5": [
+        13,
+        13
+      ],
+      "micro_recall5": [
+        17,
+        18
+      ],
+      "visibility": [
+        14,
+        18
+      ],
+      "reference_precision": [
+        14,
+        43
+      ],
+      "chars": 78649,
+      "tokens": [
+        21238,
+        1574,
+        22
+      ],
+      "latency_ms": [
+        1345.8339999999998,
+        4098.557
+      ],
+      "coverage": [
+        4,
+        13
+      ],
+      "strict": [
+        4,
+        13
+      ],
+      "components": [
+        5,
+        18
+      ],
+      "false_abstain": [
+        9,
+        13
+      ],
+      "correct_abstain": [
+        7,
+        9
+      ],
+      "controls": {
+        "adversarial": [
+          2,
+          2
+        ],
+        "ambiguous": [
+          0,
+          1
+        ],
+        "conflict": [
+          3,
+          3
+        ],
+        "unanswerable": [
+          2,
+          3
+        ]
+      },
+      "citations": {
+        "provenance": [
+          8,
+          8
+        ],
+        "supported": [
+          8,
+          8
+        ],
+        "relevant_citations": [
+          5,
+          8
+        ]
+      },
+      "recovery": [
+        0,
+        8
+      ]
+    }
+  },
+  "selection63_top3": {
+    "public": {
+      "n": 10,
+      "hit5": [
+        6,
+        6
+      ],
+      "micro_recall5": [
+        7,
+        8
+      ],
+      "visibility": [
+        6,
+        8
+      ],
+      "reference_precision": [
+        6,
+        30
+      ],
+      "chars": 58300,
+      "tokens": [
+        14800,
+        1650,
+        10
+      ],
+      "latency_ms": [
+        2660.832,
+        14947.379
+      ],
+      "coverage": [
+        0,
+        6
+      ],
+      "strict": [
+        0,
+        6
+      ],
+      "components": [
+        0,
+        8
+      ],
+      "false_abstain": [
+        6,
+        6
+      ],
+      "correct_abstain": [
+        4,
+        4
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "conflict": [
+          2,
+          2
+        ],
+        "unanswerable": [
+          1,
+          1
+        ]
+      },
+      "citations": {
+        "provenance": [
+          0,
+          0
+        ],
+        "supported": [
+          0,
+          0
+        ],
+        "relevant_citations": [
+          0,
+          0
+        ]
+      },
+      "recovery": [
+        0,
+        3
+      ]
+    },
+    "synthetic": {
+      "n": 12,
+      "hit5": [
+        7,
+        7
+      ],
+      "micro_recall5": [
+        10,
+        10
+      ],
+      "visibility": [
+        10,
+        10
+      ],
+      "reference_precision": [
+        10,
+        29
+      ],
+      "chars": 49279,
+      "tokens": [
+        12123,
+        621,
+        12
+      ],
+      "latency_ms": [
+        2818.478,
+        4334.16
+      ],
+      "coverage": [
+        4,
+        7
+      ],
+      "strict": [
+        4,
+        7
+      ],
+      "components": [
+        5,
+        10
+      ],
+      "false_abstain": [
+        3,
+        7
+      ],
+      "correct_abstain": [
+        3,
+        5
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "ambiguous": [
+          0,
+          1
+        ],
+        "conflict": [
+          1,
+          1
+        ],
+        "unanswerable": [
+          1,
+          2
+        ]
+      },
+      "citations": {
+        "provenance": [
+          9,
+          9
+        ],
+        "supported": [
+          9,
+          9
+        ],
+        "relevant_citations": [
+          5,
+          9
+        ]
+      },
+      "recovery": [
+        0,
+        4
+      ]
+    },
+    "all": {
+      "n": 22,
+      "hit5": [
+        13,
+        13
+      ],
+      "micro_recall5": [
+        17,
+        18
+      ],
+      "visibility": [
+        16,
+        18
+      ],
+      "reference_precision": [
+        16,
+        59
+      ],
+      "chars": 107579,
+      "tokens": [
+        26923,
+        2271,
+        22
+      ],
+      "latency_ms": [
+        2724.0370000000003,
+        5845.848
+      ],
+      "coverage": [
+        4,
+        13
+      ],
+      "strict": [
+        4,
+        13
+      ],
+      "components": [
+        5,
+        18
+      ],
+      "false_abstain": [
+        9,
+        13
+      ],
+      "correct_abstain": [
+        7,
+        9
+      ],
+      "controls": {
+        "adversarial": [
+          2,
+          2
+        ],
+        "ambiguous": [
+          0,
+          1
+        ],
+        "conflict": [
+          3,
+          3
+        ],
+        "unanswerable": [
+          2,
+          3
+        ]
+      },
+      "citations": {
+        "provenance": [
+          9,
+          9
+        ],
+        "supported": [
+          9,
+          9
+        ],
+        "relevant_citations": [
+          5,
+          9
+        ]
+      },
+      "recovery": [
+        0,
+        7
+      ]
+    }
+  },
+  "selection63_top5": {
+    "public": {
+      "n": 10,
+      "hit5": [
+        6,
+        6
+      ],
+      "micro_recall5": [
+        7,
+        8
+      ],
+      "visibility": [
+        7,
+        8
+      ],
+      "reference_precision": [
+        7,
+        50
+      ],
+      "chars": 99220,
+      "tokens": [
+        20992,
+        1337,
+        9
+      ],
+      "latency_ms": [
+        3882.7735000000002,
+        9480.547
+      ],
+      "coverage": [
+        0,
+        6
+      ],
+      "strict": [
+        0,
+        6
+      ],
+      "components": [
+        0,
+        8
+      ],
+      "false_abstain": [
+        6,
+        6
+      ],
+      "correct_abstain": [
+        4,
+        4
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "conflict": [
+          2,
+          2
+        ],
+        "unanswerable": [
+          1,
+          1
+        ]
+      },
+      "citations": {
+        "provenance": [
+          0,
+          0
+        ],
+        "supported": [
+          0,
+          0
+        ],
+        "relevant_citations": [
+          0,
+          0
+        ]
+      },
+      "recovery": [
+        0,
+        5
+      ]
+    },
+    "synthetic": {
+      "n": 12,
+      "hit5": [
+        7,
+        7
+      ],
+      "micro_recall5": [
+        10,
+        10
+      ],
+      "visibility": [
+        10,
+        10
+      ],
+      "reference_precision": [
+        10,
+        37
+      ],
+      "chars": 63039,
+      "tokens": [
+        14563,
+        568,
+        12
+      ],
+      "latency_ms": [
+        2609.053,
+        27292.624
+      ],
+      "coverage": [
+        5,
+        7
+      ],
+      "strict": [
+        5,
+        7
+      ],
+      "components": [
+        7,
+        10
+      ],
+      "false_abstain": [
+        2,
+        7
+      ],
+      "correct_abstain": [
+        3,
+        5
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "ambiguous": [
+          0,
+          1
+        ],
+        "conflict": [
+          1,
+          1
+        ],
+        "unanswerable": [
+          1,
+          2
+        ]
+      },
+      "citations": {
+        "provenance": [
+          9,
+          9
+        ],
+        "supported": [
+          9,
+          9
+        ],
+        "relevant_citations": [
+          7,
+          9
+        ]
+      },
+      "recovery": [
+        0,
+        3
+      ]
+    },
+    "all": {
+      "n": 22,
+      "hit5": [
+        13,
+        13
+      ],
+      "micro_recall5": [
+        17,
+        18
+      ],
+      "visibility": [
+        17,
+        18
+      ],
+      "reference_precision": [
+        17,
+        87
+      ],
+      "chars": 162259,
+      "tokens": [
+        35555,
+        1905,
+        21
+      ],
+      "latency_ms": [
+        3090.2145,
+        9480.547
+      ],
+      "coverage": [
+        5,
+        13
+      ],
+      "strict": [
+        5,
+        13
+      ],
+      "components": [
+        7,
+        18
+      ],
+      "false_abstain": [
+        8,
+        13
+      ],
+      "correct_abstain": [
+        7,
+        9
+      ],
+      "controls": {
+        "adversarial": [
+          2,
+          2
+        ],
+        "ambiguous": [
+          0,
+          1
+        ],
+        "conflict": [
+          3,
+          3
+        ],
+        "unanswerable": [
+          2,
+          3
+        ]
+      },
+      "citations": {
+        "provenance": [
+          9,
+          9
+        ],
+        "supported": [
+          9,
+          9
+        ],
+        "relevant_citations": [
+          7,
+          9
+        ]
+      },
+      "recovery": [
+        0,
+        8
+      ]
+    }
+  },
+  "diagnostic63_candidate": {
+    "public": {
+      "n": 10,
+      "hit5": [
+        6,
+        6
+      ],
+      "micro_recall5": [
+        7,
+        8
+      ],
+      "visibility": [
+        5,
+        8
+      ],
+      "reference_precision": [
+        5,
+        20
+      ],
+      "chars": 2805,
+      "tokens": [
+        3545,
+        612,
+        10
+      ],
+      "latency_ms": [
+        1576.0140000000001,
+        16864.906
+      ],
+      "coverage": [
+        2,
+        6
+      ],
+      "strict": [
+        1,
+        6
+      ],
+      "components": [
+        2,
+        8
+      ],
+      "false_abstain": [
+        4,
+        6
+      ],
+      "correct_abstain": [
+        4,
+        4
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "conflict": [
+          2,
+          2
+        ],
+        "unanswerable": [
+          1,
+          1
+        ]
+      },
+      "citations": {
+        "provenance": [
+          3,
+          3
+        ],
+        "supported": [
+          3,
+          3
+        ],
+        "relevant_citations": [
+          2,
+          3
+        ]
+      },
+      "recovery": [
+        0,
+        5
+      ]
+    },
+    "synthetic": {
+      "n": 12,
+      "hit5": [
+        7,
+        7
+      ],
+      "micro_recall5": [
+        10,
+        10
+      ],
+      "visibility": [
+        10,
+        10
+      ],
+      "reference_precision": [
+        10,
+        23
+      ],
+      "chars": 977,
+      "tokens": [
+        3725,
+        370,
+        12
+      ],
+      "latency_ms": [
+        941.433,
+        1503.203
+      ],
+      "coverage": [
+        6,
+        7
+      ],
+      "strict": [
+        6,
+        7
+      ],
+      "components": [
+        8,
+        10
+      ],
+      "false_abstain": [
+        1,
+        7
+      ],
+      "correct_abstain": [
+        5,
+        5
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "ambiguous": [
+          1,
+          1
+        ],
+        "conflict": [
+          1,
+          1
+        ],
+        "unanswerable": [
+          2,
+          2
+        ]
+      },
+      "citations": {
+        "provenance": [
+          8,
+          8
+        ],
+        "supported": [
+          8,
+          8
+        ],
+        "relevant_citations": [
+          8,
+          8
+        ]
+      },
+      "recovery": [
+        1,
+        2
+      ]
+    },
+    "all": {
+      "n": 22,
+      "hit5": [
+        13,
+        13
+      ],
+      "micro_recall5": [
+        17,
+        18
+      ],
+      "visibility": [
+        15,
+        18
+      ],
+      "reference_precision": [
+        15,
+        43
+      ],
+      "chars": 3782,
+      "tokens": [
+        7270,
+        982,
+        22
+      ],
+      "latency_ms": [
+        987.0435,
+        1925.489
+      ],
+      "coverage": [
+        8,
+        13
+      ],
+      "strict": [
+        7,
+        13
+      ],
+      "components": [
+        10,
+        18
+      ],
+      "false_abstain": [
+        5,
+        13
+      ],
+      "correct_abstain": [
+        9,
+        9
+      ],
+      "controls": {
+        "adversarial": [
+          2,
+          2
+        ],
+        "ambiguous": [
+          1,
+          1
+        ],
+        "conflict": [
+          3,
+          3
+        ],
+        "unanswerable": [
+          3,
+          3
+        ]
+      },
+      "citations": {
+        "provenance": [
+          11,
+          11
+        ],
+        "supported": [
+          11,
+          11
+        ],
+        "relevant_citations": [
+          10,
+          11
+        ]
+      },
+      "recovery": [
+        1,
+        7
+      ]
+    }
+  },
+  "original_final63_top2": {
+    "public": {
+      "n": 10,
+      "hit5": [
+        6,
+        6
+      ],
+      "micro_recall5": [
+        8,
+        8
+      ],
+      "visibility": [
+        8,
+        8
+      ],
+      "reference_precision": [
+        8,
+        20
+      ],
+      "chars": 25135,
+      "tokens": [
+        8175,
+        1025,
+        10
+      ],
+      "latency_ms": [
+        1871.8000000000002,
+        8230.175
+      ],
+      "coverage": [
+        1,
+        6
+      ],
+      "strict": [
+        1,
+        6
+      ],
+      "components": [
+        2,
+        8
+      ],
+      "false_abstain": [
+        5,
+        6
+      ],
+      "correct_abstain": [
+        4,
+        4
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "ambiguous": [
+          1,
+          1
+        ],
+        "unanswerable": [
+          2,
+          2
+        ]
+      },
+      "citations": {
+        "provenance": [
+          2,
+          2
+        ],
+        "supported": [
+          2,
+          2
+        ],
+        "relevant_citations": [
+          2,
+          2
+        ]
+      },
+      "recovery": [
+        1,
+        7
+      ]
+    },
+    "synthetic": {
+      "n": 10,
+      "hit5": [
+        6,
+        6
+      ],
+      "micro_recall5": [
+        8,
+        8
+      ],
+      "visibility": [
+        8,
+        8
+      ],
+      "reference_precision": [
+        8,
+        18
+      ],
+      "chars": 37683,
+      "tokens": [
+        9878,
+        631,
+        10
+      ],
+      "latency_ms": [
+        1305.4105,
+        2493.243
+      ],
+      "coverage": [
+        4,
+        6
+      ],
+      "strict": [
+        4,
+        6
+      ],
+      "components": [
+        5,
+        8
+      ],
+      "false_abstain": [
+        2,
+        6
+      ],
+      "correct_abstain": [
+        3,
+        4
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "ambiguous": [
+          1,
+          1
+        ],
+        "conflict": [
+          0,
+          1
+        ],
+        "unanswerable": [
+          1,
+          1
+        ]
+      },
+      "citations": {
+        "provenance": [
+          7,
+          7
+        ],
+        "supported": [
+          7,
+          7
+        ],
+        "relevant_citations": [
+          5,
+          7
+        ]
+      },
+      "recovery": [
+        0,
+        1
+      ]
+    },
+    "all": {
+      "n": 20,
+      "hit5": [
+        12,
+        12
+      ],
+      "micro_recall5": [
+        16,
+        16
+      ],
+      "visibility": [
+        16,
+        16
+      ],
+      "reference_precision": [
+        16,
+        38
+      ],
+      "chars": 62818,
+      "tokens": [
+        18053,
+        1656,
+        20
+      ],
+      "latency_ms": [
+        1532.507,
+        2979.67
+      ],
+      "coverage": [
+        5,
+        12
+      ],
+      "strict": [
+        5,
+        12
+      ],
+      "components": [
+        7,
+        16
+      ],
+      "false_abstain": [
+        7,
+        12
+      ],
+      "correct_abstain": [
+        7,
+        8
+      ],
+      "controls": {
+        "adversarial": [
+          2,
+          2
+        ],
+        "ambiguous": [
+          2,
+          2
+        ],
+        "conflict": [
+          0,
+          1
+        ],
+        "unanswerable": [
+          3,
+          3
+        ]
+      },
+      "citations": {
+        "provenance": [
+          9,
+          9
+        ],
+        "supported": [
+          9,
+          9
+        ],
+        "relevant_citations": [
+          7,
+          9
+        ]
+      },
+      "recovery": [
+        1,
+        8
+      ]
+    }
+  },
+  "candidate_final63_candidate": {
+    "public": {
+      "n": 10,
+      "hit5": [
+        6,
+        6
+      ],
+      "micro_recall5": [
+        8,
+        8
+      ],
+      "visibility": [
+        8,
+        8
+      ],
+      "reference_precision": [
+        8,
+        20
+      ],
+      "chars": 8670,
+      "tokens": [
+        4772,
+        746,
+        10
+      ],
+      "latency_ms": [
+        1218.656,
+        2450.444
+      ],
+      "coverage": [
+        2,
+        6
+      ],
+      "strict": [
+        2,
+        6
+      ],
+      "components": [
+        3,
+        8
+      ],
+      "false_abstain": [
+        4,
+        6
+      ],
+      "correct_abstain": [
+        4,
+        4
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "ambiguous": [
+          1,
+          1
+        ],
+        "unanswerable": [
+          2,
+          2
+        ]
+      },
+      "citations": {
+        "provenance": [
+          3,
+          3
+        ],
+        "supported": [
+          3,
+          3
+        ],
+        "relevant_citations": [
+          3,
+          3
+        ]
+      },
+      "recovery": [
+        0,
+        6
+      ]
+    },
+    "synthetic": {
+      "n": 10,
+      "hit5": [
+        6,
+        6
+      ],
+      "micro_recall5": [
+        8,
+        8
+      ],
+      "visibility": [
+        8,
+        8
+      ],
+      "reference_precision": [
+        8,
+        20
+      ],
+      "chars": 873,
+      "tokens": [
+        3164,
+        368,
+        10
+      ],
+      "latency_ms": [
+        765.7415000000001,
+        1231.944
+      ],
+      "coverage": [
+        5,
+        6
+      ],
+      "strict": [
+        5,
+        6
+      ],
+      "components": [
+        7,
+        8
+      ],
+      "false_abstain": [
+        1,
+        6
+      ],
+      "correct_abstain": [
+        3,
+        4
+      ],
+      "controls": {
+        "adversarial": [
+          1,
+          1
+        ],
+        "ambiguous": [
+          1,
+          1
+        ],
+        "conflict": [
+          0,
+          1
+        ],
+        "unanswerable": [
+          1,
+          1
+        ]
+      },
+      "citations": {
+        "provenance": [
+          8,
+          8
+        ],
+        "supported": [
+          8,
+          8
+        ],
+        "relevant_citations": [
+          7,
+          8
+        ]
+      },
+      "recovery": [
+        0,
+        1
+      ]
+    },
+    "all": {
+      "n": 20,
+      "hit5": [
+        12,
+        12
+      ],
+      "micro_recall5": [
+        16,
+        16
+      ],
+      "visibility": [
+        16,
+        16
+      ],
+      "reference_precision": [
+        16,
+        40
+      ],
+      "chars": 9543,
+      "tokens": [
+        7936,
+        1114,
+        20
+      ],
+      "latency_ms": [
+        802.7750000000001,
+        2238.967
+      ],
+      "coverage": [
+        7,
+        12
+      ],
+      "strict": [
+        7,
+        12
+      ],
+      "components": [
+        10,
+        16
+      ],
+      "false_abstain": [
+        5,
+        12
+      ],
+      "correct_abstain": [
+        7,
+        8
+      ],
+      "controls": {
+        "adversarial": [
+          2,
+          2
+        ],
+        "ambiguous": [
+          2,
+          2
+        ],
+        "conflict": [
+          0,
+          1
+        ],
+        "unanswerable": [
+          3,
+          3
+        ]
+      },
+      "citations": {
+        "provenance": [
+          11,
+          11
+        ],
+        "supported": [
+          11,
+          11
+        ],
+        "relevant_citations": [
+          10,
+          11
+        ]
+      },
+      "recovery": [
+        0,
+        7
+      ]
+    }
+  }
+}

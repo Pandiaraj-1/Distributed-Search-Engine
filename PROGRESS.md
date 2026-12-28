@@ -1,6 +1,6 @@
 # SearchX AI progress
 
-**Current stage:** Phase 6B.2 frozen on fix/searchx-stabilization. Release blocked on fresh evaluation failures and independent review. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
+**Current stage:** Phase 6B.3 complete on fix/searchx-stabilization. Production acceptance blocked on contradictory values, a recovery regression, limited public answer quality and independent review. Hosted CI and deployment hardening remain open. See [frontend access](frontend/README.md), [evaluation](evaluation/README.md) and [security limitations](SECURITY.md).
 
 Branch at inspection was `feature/searchx-ai`. See [PLAN.md](PLAN.md) for scope and acceptance checks and [AGENTS.md](AGENTS.md) for repository rules.
 
@@ -236,3 +236,13 @@ At 3312ac8 all three prior frozen checksums matched. Initial regression 5 failed
 The Docker address review found previous allocations in 10.233.51–53 and 61–63. An isolated temporary archive with candidate files used 10.233.71.0/24 through 10.233.73.0/24 for the three Compose networks. No existing networks or volumes were removed. The independent fresh retrieval runs used an isolated network-disabled Qdrant namespace.
 
 See [paired results and release blockers](RAG_DIAGNOSIS.md#phase-6b2). The seven previously lost development answers were recovered. The twenty-two new questions showed no improvement in answer outcomes. Phase 7 has not started.
+
+## Phase 6B.3 — final planned optimization
+
+Verified the 1ab6bfb historical manifests before editing. No historical measurements were modified. The 22 previously exposed cases were used for diagnostic comparisons only. Measured 110 local selections, 22 diagnostic candidate runs and 40 paired final runs. The two final arms had identical retrieval pools for all 20 distinct new questions. Production and final fixture checksums passed after evaluation. See [diagnosis and detailed tables](RAG_DIAGNOSIS.md#phase-6b3--diagnostic-replay).
+
+Docker Desktop startup initially required explicit authorization because containers might restart. After approval the daemon was available. A registry TLS timeout resolved after pulling the pinned base tag. The isolated baseline project searchx-check-add07355ad14 passed all 207 tests in 60.62 seconds. The candidate project searchx-check-eb79ae7f7fad passed **230 tests in 57.19 seconds, zero skips and zero deselections**, including 23 new tests. The separate AI-disabled Playwright rerun passed in 1.01 seconds. Browser routing, AI absence, startup, stop, restoration, privacy, health transitions, Kafka redelivery, MCP, PostgreSQL, Elasticsearch, Redis, FastEmbed, Qdrant and document freshness checks passed. Both isolated runners exited zero. Browser and freshness checks use a stub generator. Quality measurements use the real local provider.
+
+For the regression runs, temporary archives used explicit unused Compose subnets 10.233.91–93 and 10.233.81–83 respectively, each /24. Only temporary fixtures supplied the subnet overrides. Migration tests used the dedicated random postgres:14 tmpfs fixture on a random loopback port. No existing database migration, network pruning, volume deletion, commit or push. The isolated project containers were stopped and the dedicated local Ollama process was stopped.
+
+Release decision remains BLOCKED. The final candidate gained two strict answers but still failed the conflicting time case. Development multi-02 regressed. A portfolio demonstration should label AI experimental, include inspection of original evidence and explicitly show known failures. No additional optimization or release phase was initiated.

@@ -52,3 +52,15 @@ The known multi-10 failure is now a regression. It is excluded from both develop
 - General JSON repair and unbounded prompt retries remain excluded. A genuinely malformed draft, missing source, contradiction or model abstention remains closed. Acronym expansion is applied only for matching requests, leaving retrieved text unchanged. The minimum similarity remains 0.5.
 
 This design is English-specific. Unknown attributes, nested clauses, shorthand, implicit comparisons and multiple values sharing an entity can defeat decomposition. Complete source text can still be misleading out of context. No automatic release authorization follows from a development score.
+
+## Phase 6B.3 — bounded evidence selection
+
+The exposed 22-case experiments support component-balanced sentence selection for long passages as a candidate. It matched 8/13 answer keys compared with 4/13 using two whole passages, at 7270 versus 21238 recorded prompt tokens. The experiment lost one correct refusal. Top five had the best visibility (17/18) but only 5/13 strict matches and more context. See [diagnostic measurements](RAG_DIAGNOSIS.md#phase-6b3--diagnostic-replay).
+
+The safety constraint is to check both the supplied extract and its original source, including conflicts that ranking might otherwise hide. Keep score and byte/character budgets, original sentence boundaries, source identity, no free-form rewriting, one local recovery at most and no additional tools. Negative tests cover attribution, dates, locations, quantities, duration, ambiguity and unrelated polarity. The known diagnostic set cannot be used as an untouched final benchmark.
+
+For a portfolio demonstration separate retrieval, evidence display and answer validation, show abstentions, disclose known limits and avoid factual reliability claims. Production needs independently reviewed data and measured performance across domains.
+
+### Stopping decision
+
+This is the last planned optimization. The frozen version answered two additional held-out questions and used fewer prompt tokens, but did not solve contradictory timetable values or consistently answer public-document questions. No additional tuning is authorized. A portfolio demo can show keyword search, authenticated semantic retrieval, citation inspection, bounded MCP calls and evidence limitations using public fixtures. Label AI answers experimental and include a refusal and a known failure. Production readiness remains blocked. Any future changes require explicit review and new independent evaluation.

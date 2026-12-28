@@ -158,3 +158,51 @@ cp evaluation/{live6b.py,run62.py,fresh62.json} "$D/base/evaluation/"
 The archive-only adapter edit observes the absence of the new event without changing any old production module. Do not use results for tuning this candidate. For future experiments use new independent questions.
 
 Metrics in development62.json, results_fresh62.json and baseline_fresh62.json use counts over eligible cases and median / nearest-rank p95 milliseconds. Strict match requires exactly the reference extracts and document set. Reference-fact coverage credits requested components supported by the emitted extracts, including partial credit for complete components of compound requests. Semantic scoring is a separate provisional reading of whether the requested facts are answered in context. It has no independent human certification. Exact-copy support is a mechanical provenance proxy only. Conflict and attack controls require abstention without citations. The recovery denominator includes all eligible attempts, even a local scan that finds no safe repair. The audit event includes success, reason, time and zero incremental tokens. Reported token counts come from Ollama. The two fresh runs use no external provider.
+
+## Phase 6B.3 selection experiment
+
+The previous 22 cases are exposed diagnostics. Keep them separate from development and future held-out groups. The experiments used an isolated standalone Qdrant 1.13.6 instance with telemetry disabled, loopback, an empty temporary data directory and per-corpus collections. The runner uses the pinned BGE files from agent_service/download_model.py. Local Gemma configuration is identical to 6B.2. No paid model calls are needed.
+
+To inspect the existing experiment without generating anything, run
+
+~~~bash
+python -m evaluation.summary63 evaluation/selection63.jsonl
+~~~
+
+To reproduce selection variants, use a private temporary directory, the approved local model on loopback and the 1ab6bfb production archive with current evaluation adapters. Set QDRANT_BIN to the standalone binary and BGE_DIR to the pinned model directory.
+
+~~~bash
+set -eu
+umask 077
+D=$(mktemp -d)
+python -m evaluation.retrieve63 "$QDRANT_BIN" "$BGE_DIR" evaluation/fresh62.json > "$D/hits"
+mkdir "$D/base"
+git archive 1ab6bfb | tar -x -C "$D/base"
+cp evaluation/{live6b,run63,select63}.py "$D/base/evaluation/"
+(cd "$D/base" && python -m evaluation.run63 evaluation/fresh62.json "$D/hits" top2,top3,top5,sentence,fact > "$D/selection.jsonl")
+python -m evaluation.summary63 "$D/selection.jsonl"
+~~~
+
+Only use these tools on approved public or synthetic fixtures. The optional diagnostic directory argument to run63.py is for private inspection of public P01–P06 drafts. Omit it for sanitized output. Baseline and candidate selection are compared on fixed real top-five hits. Document and exact excerpt matches differ when documents span chunks. The summary reports micro recall of required excerpts. Relevant-passage precision requires a matching document ID and the full expected statement in the visible excerpt. Required component credit counts emitted reference pairs. Strict correctness requires the entire expected set with exact copies and provenance. A zero denominator is unavailable. Token totals include only rows reporting both usage counters.
+
+### Phase 6B.3 frozen runs
+
+Run the following with the same temporary directories, pinned local model and Qdrant executable described above. The archive checks the original implementation manifest and the same final dataset. The candidate verifies its own manifest. New executions are for reproduction only. Do not tune the frozen build on observed outcomes.
+
+~~~bash
+sha256sum -c evaluation/phase63.freeze
+python -m evaluation.run62 development > "$D/development.json"
+python -m evaluation.run63 evaluation/fresh62.json "$D/hits" candidate > "$D/diagnostic.jsonl"
+python -m evaluation.retrieve63 "$QDRANT_BIN" "$BGE_DIR" evaluation/final63.json > "$D/final"
+cp evaluation/final63.json "$D/base/evaluation/"
+(
+  cd "$D/base"
+  cp evaluation/phase62.freeze evaluation/phase63.freeze
+  sha256sum evaluation/final63.json >> evaluation/phase63.freeze
+  python -m evaluation.run63 evaluation/final63.json "$D/final" top2 > "$D/original.jsonl"
+)
+python -m evaluation.run63 evaluation/final63.json "$D/final" candidate > "$D/new.jsonl"
+python -m evaluation.summary63 "$D/original.jsonl" "$D/new.jsonl"
+~~~
+
+The JSONL metadata arrays use page ID, chunk index, UUID, score, character count and text hash. Match the first two baseline entries and supplied hashes to verify clipping. Only fixed fixtures enter the runner. It does not measure general semantic truth. The original BGE model revision and Python package versions remain unchanged.

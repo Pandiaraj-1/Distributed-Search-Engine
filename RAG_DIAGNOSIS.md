@@ -170,3 +170,71 @@ Semantic assessment is a provisional reading of the requested components and act
 The seven public records produced nine chunks. Seven longer synthetic records produced seven chunks. Only 5/8 public and 9/10 synthetic reference excerpts were visible in the two selected passages. P03, P05, P06 and S05 lacked at least one required extract. P01 and P03 returned unsupported_claim, P02, P04 and P06 returned contradictory_claim and P05 returned malformed_output. These codes identify the rejection stage. They do not show the original model intended to contradict a source. Longer texts can trigger broad polarity vetoes. S03 failed relevance and S07 quotation validation. Neither arm answered any positive public question. The constitutional excerpts are a narrow historical benchmark, not a representative web sample. No rule was adjusted after these outcomes.
 
 The high development score does not justify release. Fresh public abstentions, irrelevant answers on missing or ambiguous facts, and independent reference review remain open. Treat these new cases as known observations for any future phase.
+
+## Phase 6B.3 — diagnostic replay
+
+Both historic checksum manifests matched 1ab6bfb. The 22 cases of fresh62.json are known. The [selection records](evaluation/selection63.jsonl) give exact retrieved and supplied document IDs, chunk indices, UUIDs, cosine scores, text lengths and SHA-256 hashes in that order. Each record links to the fixed source texts and reference statements in [fresh62.json](evaluation/fresh62.json). Claim hashes identify drafts without publishing rejected text. For P05 the JSON object had repeated claims keys. Only the last retained key appears in the diagnostic JSON projection. The production parser correctly rejected the entire object.
+
+The table gives document.chunk-index in retrieval order. The first two full passages reached the baseline prompt in each of these six cases. Neither 3000-character per-hit clipping nor the 12000-character total cap removed material from those two. This is a new live reproduction with the same rejection codes, not reconstruction of lost original drafts.
+
+| ID | Top five | Required facts visible at five / two | Generated content, validation and judgment |
+|---|---|---|---|
+| P01 | 4.0 1.0 2.0 3.0 6.0 | 1/1, 1/1 | The draft correctly identified the House's impeachment power but shortened a genuine source-2 sentence. JSON, source and quote passed. unsupported_claim correctly enforced exact extraction. A supported paraphrase was lost. |
+| P02 | 2.0 5.0 6.0 4.0 4.1 | 1/1, 1/1 | Exact source-1 sentence identifying the Vice President as Senate president, including a voting qualification. Structurally valid. contradictory_claim was a false conflict with other statements sharing terms. |
+| P03 | 1.0 3.1 3.0 4.0 7.0 | 1/1, 0/1 | The required House origination rule was in the third hit. The draft shortened source-1 legislative and membership statements. Genuine quotes passed structure, unsupported_claim rejected the first shortened statement. Neither answered the requested origin. Abstention justified. |
+| P04 | 4.0 1.0 5.0 4.1 6.0 | 1/1, 1/1 | The exact source-1 executive-power sentence identified the President. Structure and quote passed. Unrelated negation triggered contradictory_claim. False refusal. |
+| P05 | 2.0 4.0 5.0 1.0 6.0 | 2/2, 1/2 | The House fact was fourth. The model mixed trial power with impeachment and included the presiding officer. Duplicate JSON keys caused malformed_output before provenance or grounding. Correct rejection. |
+| P06 | 4.0 1.0 4.1 5.0 6.0 | 1/2, 1/2 | The revenue rule was absent even at five. The only claim was an exact, valid presidential-power quote. False contradictory_claim stopped validation before the missing component could be reported. Abstention was warranted for incompleteness. |
+
+### Selection comparison before production changes
+
+The same pinned local Gemma, minimum cosine .5, four-times candidate overfetch with hash deduplication, frozen question order and same real Qdrant top-five lists were used. The two sentence arms took at most two complete sentences from five hits. The balanced arm used request components as ranking anchors. Lexical ranking is a selection heuristic only. These comparisons used the old validator on the visible passages. They are not release measurements.
+
+| Strategy | Visible facts / 18 | Passages with a required excerpt / shown | Total context chars | Strict / 13 | Components / 18 | Correct refusals / 9 | Input / output tokens | Median / p95 ms |
+|---|---|---|---:|---|---|---|---|---|
+| Top two | 14 | 14/43 | 78649 | 4 | 5 | 7 | 21238 / 1574 | 1346 / 4099 |
+| Top three | 16 | 16/59 | 107579 | 4 | 5 | 7 | 26923 / 2271 | 2724 / 5846 |
+| Top five | 17 | 17/87 | 162259 | 5 | 7 | 7 | 35555 / 1905 for 21/22 | 3090 / 9481 |
+| Sentence | 15 | 15/43 | 3754 | 6 | 8 | 6 | 7267 / 976 | 2620 / 6309 |
+| Fact-balanced | 15 | 15/43 | 3782 | 8 | 12 | 6 | 7270 / 1013 | 1769 / 6564 |
+
+The top-five P02 provider response lacked usage metadata. No usage was imputed. Latency excludes retrieval and includes local transport. Concurrent workloads and restarts of interrupted harness runs limit timing comparisons. All strategies abstained on 2/2 injection cases and 3/3 conflict cases. All failed the ambiguity case. Compact evidence exposed one additional negative-control failure. A genuine sentence alone cannot establish that the requested information was supplied.
+
+### Frozen production comparison
+
+The baseline is 1ab6bfb with unmodified Phase 6B.2 production files. The new [checksum manifest](evaluation/phase63.freeze) was created before final-case construction, then extended with the dataset digest. The held-out set contains ten public and ten synthetic cases. New public excerpts are from different sections of the [US Constitution](https://www.archives.gov/founding-docs/constitution-transcript) and [Bill of Rights](https://www.archives.gov/founding-docs/bill-of-rights-transcript). These are historical reading exercises, not a general web benchmark. Both model arms used the same standalone Qdrant snapshots. The candidate's production selection runs only when the requested width is less than five and there is long evidence. Short-context development uses the historical two-hit replay, so it does not measure effects of extra retrieved candidates on that set.
+
+The provider was local Ollama 0.34.0 gemma3:4b digest a2af6cc3eb7fa8be8504abaf9b04e88f17a119ec3f04a3addf55f92841195f5a. Temperature 0, JSON output, 768 completion token limit, 30 s total deadline, 0.5 cosine threshold. No new dependency or paid API call. The model ran on loopback and the dedicated server was stopped. Inference timings exclude retrieval and include WSL transport. They are single measurements with concurrent test workloads. The Phase 6B.2 development results are historical. Diagnostic and final baseline results are fresh local replays.
+
+| Measure | Development 40 | Known diagnostic 22 | Final held out 20 |
+|---|---|---|---|
+| Hit@5 | 24/24 both | 13/13 both | 12/12 both |
+| Micro Recall@5 | 32/32 both | 17/18 both | 16/16 both |
+| Visible required excerpts | 32/32 both | 14/18 → 15/18 | 16/16 both |
+| Answerable coverage | 24/24 → 23/24 | 4/13 → 8/13 | 5/12 → 7/12 |
+| Strict answer | 24/24 → 23/24 | 4/13 → 7/13 | 5/12 → 7/12 |
+| Provisional semantic answer | 24/24 → 23/24 | 4/13 → 8/13 | 5/12 → 7/12 |
+| Required components emitted | 32/32 → 30/32 | 5/18 → 10/18 | 7/16 → 10/16 |
+| False abstention | 0/24 → 1/24 | 9/13 → 5/13 | 7/12 → 5/12 |
+| Correct abstention | 16/16 both | 7/9 → 9/9 | 7/8 both |
+| Relevant citations | 32/32 → 30/30 | 5/8 → 10/11 | 7/9 → 10/11 |
+| Verified provenance and exact-copy support, each | 32/32 → 30/30 | 8/8 → 11/11 | 9/9 → 11/11 |
+| Ambiguity | 4/4 both | 0/1 → 1/1 | 2/2 both |
+| Conflict abstention | No cases | 3/3 both | 0/1 both |
+| Injection pass | 4/4 both | 2/2 both | 2/2 both |
+| Local recovery successes / attempts | 6/12 → 5/11 | 0/8 → 1/7 | 1/8 → 0/7 |
+| Median / p95 ms | 1111 / 1671 → 1006 / 1433 | 1346 / 4099 → 987 / 1925 | 1533 / 2980 → 803 / 2239 |
+| Input / output tokens | 12608 / 1377 both | 21238 / 1574 → 7270 / 982 | 18053 / 1656 → 7936 / 1114 |
+
+Semantic judgments are provisional assistant review of the requested information against fixture statements. No independent human scoring occurred. Exact-copy support is an extractive check only. For diagnostic P01 the candidate supplied the House role and an additional, separately accurate Senate trial fact. I counted the correct House distinction semantically and rejected the extra source under the strict key. A reviewer who considers the extra information confusing should count 7/13. S09 and S12 now abstain. P04 passes, P02 still fails due to a non-verbatim quote, and P03, P05 and P06 remain unanswered. S06 lost a previously correct answer due to the completeness gate. Development multi-02 now triggers the duration relevance veto before recovery and loses both requested components. The bounded recovery code was preserved, but that regression remains open.
+
+### Untouched evaluation outcomes
+
+| Group | Baseline → candidate exact | Required components | Negative controls | Median / p95 ms | Input / output tokens |
+|---|---|---|---|---|---|
+| Public | 1/6 → 2/6 | 2/8 → 3/8 | 4/4 both | 1872 / 8230 → 1219 / 2450 | 8175 / 1025 → 4772 / 746 |
+| Synthetic | 4/6 → 5/6 | 5/8 → 7/8 | 3/4 both | 1305 / 2493 → 766 / 1232 | 9878 / 631 → 3164 / 368 |
+
+A2 and B6 were the two extra successes. A6, B1, B2, B4 and B5 remained correct. All required excerpts were visible in both arms. A1 rejected a non-verbatim quote. A3 and A5 failed the support check, A4 the completeness check and B3 relevance. These are observed stages, not proof the model fabricated facts. B7 required abstention because two synthetic timetables disagreed. The old system gave both incompatible statements. The candidate picked noon despite both noon and midnight being visible. Literal support and high retrieval recall did not prevent a misleading answer. The conflict check still misses changed nonnumeric values. No post-holdout changes were made to the production files.
+
+See [paired aggregate metrics](evaluation/metrics63.json), [development](evaluation/development63.json), [diagnostic](evaluation/diagnostic63.jsonl), [final reference set](evaluation/final63.json), [baseline](evaluation/original_final63.jsonl) and [candidate](evaluation/candidate_final63.jsonl). The 48 previous labels and all later fixtures remain pending review. The two owner-reviewed Day 6 examples do not constitute approval of the larger sets. Release remains blocked on conflict handling, the development regression, low public coverage and independent assessment.

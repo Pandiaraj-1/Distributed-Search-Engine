@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, V
 
 from searchx_security import unique_fields
 from ..semantic import Match, SearchRequest, retrieve
-from . import coverage, grounding
+from . import coverage, grounding, selection
 from .providers import Settings, complete
 
 router = APIRouter()
@@ -170,13 +170,14 @@ async def run_pipeline(body: AskRequest, settings: Settings) -> AskResponse:
 
 
 async def _run(body: AskRequest, settings: Settings) -> AskResponse:
-    request = SearchRequest(query=body.question, top_k=body.top_k)
+    request = SearchRequest(query=body.question, top_k=max(5, body.top_k))
     matches = await asyncio.to_thread(retrieve, request)
     if not matches:
         return reject('no_results')
     sources = []
     remaining = 12000
-    for hit in matches[:body.top_k]:
+    selected = selection.choose(body.question, matches, body.top_k, settings.min_score)
+    for hit in selected:
         if not remaining:
             diagnostic('context_truncated')
             break
@@ -210,7 +211,16 @@ async def _run(body: AskRequest, settings: Settings) -> AskResponse:
     chain = PROMPT | RunnableLambda(generate) | RunnableLambda(
         lambda raw: verify_once(raw, sources, body.question)
     )
-    return await chain.ainvoke({"evidence": json.dumps(evidence, ensure_ascii=False)})
+    result = await chain.ainvoke({"evidence": json.dumps(evidence, ensure_ascii=False)})
+    if result.citations:
+        pool = [hit for hit in matches[:request.top_k] if hit.score >= settings.min_score]
+        try:
+            if not all(selection.check_original(c.quote, c.chunk_id, pool)
+                       for c in result.citations):
+                return reject("original_evidence_conflict")
+        except Exception:
+            return reject("verification_unavailable")
+    return result
 
 
 @router.post("/api/ai/ask")

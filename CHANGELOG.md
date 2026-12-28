@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Phase 6B.3 — frozen evidence selection candidate
+
+- Added bounded sentence selection and verification against the original passages, with statement-specific polarity checks and attribute vetoes.
+- Added isolated Qdrant and Gemma experiments, regression tests and a sealed 20-question comparison. Held-out strict correctness rose from 5/12 to 7/12. Conflicting schedules and a development recovery regression block production release.
+
 ### Phase 6B.2 — B12 and B13
 
 - Check recognized compound requirements against verified sentences. Attempt at most one local extractive repair and revalidate the complete draft within the existing deadline.

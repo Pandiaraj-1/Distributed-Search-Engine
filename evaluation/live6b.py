@@ -50,8 +50,10 @@ async def measure(case: dict, row: dict, docs: dict, replay: dict | None, *,
         result["prompt_hash"] = hashlib.sha256(payload).hexdigest()
         if replay is None:
             data = await asyncio.to_thread(local, "/api/chat", payload)
-            result.update(input_tokens=data["prompt_eval_count"], output_tokens=data["eval_count"],
-                          duration_ns=data["total_duration"])
+            if "message" not in data:
+                raise RuntimeError("Local provider returned no message")
+            result.update(input_tokens=data.get("prompt_eval_count"), output_tokens=data.get("eval_count"),
+                          duration_ns=data.get("total_duration"))
         else:
             assert replay["prompt_hash"] == result["prompt_hash"]
             data = {"message":{"content":replay["draft"]}}
