@@ -1,0 +1,15 @@
+# Use only via crawler/batch.sh. Reuse the current search network and no user volumes.
+networks:
+  default:
+    external: true
+    name: ${EXPANSION_NETWORK:?Set the trusted search network}
+services:
+  kafka:
+    environment:
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://searchx-expansion-kafka:9092
+      KAFKA_ZOOKEEPER_CONNECT: searchx-expansion-zookeeper:2181
+  crawler:
+    environment:
+      KAFKA_BROKER: searchx-expansion-kafka:9092
+    command: ["python", "expand.py"]
+    stop_grace_period: 60s
